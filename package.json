@@ -1,0 +1,13 @@
+{
+  "name": "mpito-fun",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:realtime": "npm --workspace=apps/realtime run dev",
+    "dev:web": "npm --workspace=apps/web run dev",
+    "deploy:realtime": "npm --workspace=apps/realtime run deploy"
+  }
+}
