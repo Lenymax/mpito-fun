@@ -38,9 +38,9 @@ variables to your web hosting provider's environment settings before deploying
 the web app.
 
 For GitHub Actions deployments, add `NEXT_PUBLIC_SUPABASE_URL` and
-`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` as repository **Variables** under
-**Settings → Secrets and variables → Actions → Variables**. The deploy workflow
-checks these are set before building the web app.
+`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` under **Settings → Secrets and variables
+→ Actions**, as repository Variables or Secrets. The workflow accepts either
+storage type and checks these exact names before building the web app.
 
 ### 4. Configure the Cloudflare Worker
 
