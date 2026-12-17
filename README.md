@@ -37,6 +37,11 @@ legacy anon key. `.env.local` is for local development; add the same three
 variables to your web hosting provider's environment settings before deploying
 the web app.
 
+For GitHub Actions deployments, add `NEXT_PUBLIC_SUPABASE_URL` and
+`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` as repository **Variables** under
+**Settings → Secrets and variables → Actions → Variables**. The deploy workflow
+checks these are set before building the web app.
+
 ### 4. Configure the Cloudflare Worker
 
 Log Wrangler in if needed, then from `apps/realtime`, set Worker secrets
