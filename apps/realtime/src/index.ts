@@ -84,13 +84,19 @@ export class GameRoom extends DurableObject<Env> {
     const roomCode = url.pathname.split("/").pop()?.toUpperCase() || "ROOM";
     const playerName =
       url.searchParams.get("name")?.trim().slice(0, 20) || "Guest";
+    const requestedPlayerId = url.searchParams.get("playerId") || "";
+    const playerId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      requestedPlayerId
+    )
+      ? requestedPlayerId
+      : crypto.randomUUID();
 
     await this.ensureState(roomCode);
 
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
 
-    server.serializeAttachment({ playerName } satisfies SocketAttachment);
+    server.serializeAttachment({ playerId, playerName } satisfies SocketAttachment);
     this.ctx.acceptWebSocket(server);
 
     return new Response(null, { status: 101, webSocket: client });
@@ -322,7 +328,7 @@ export class GameRoom extends DurableObject<Env> {
       }
     }
 
-    const playerId = userId || crypto.randomUUID();
+    const playerId = userId || attachment?.playerId || crypto.randomUUID();
     const playerName = attachment?.playerName || "Guest";
     const isFirstPlayer = Object.keys(this.state!.players).length === 0;
     ws.serializeAttachment({ playerId, userId, playerName } satisfies SocketAttachment);

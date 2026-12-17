@@ -34,8 +34,8 @@ const GAMES = [
   { id: "dice", label: "Dice" },
 ];
 
-function buildWebSocketUrl(roomCode: string, name: string) {
-  const params = new URLSearchParams({ name });
+function buildWebSocketUrl(roomCode: string, name: string, playerId: string) {
+  const params = new URLSearchParams({ name, playerId });
   const envUrl = process.env.NEXT_PUBLIC_REALTIME_URL;
   if (envUrl) {
     const url = new URL(envUrl);
@@ -55,6 +55,16 @@ function buildWebSocketUrl(roomCode: string, name: string) {
   }
 
   return `ws://localhost:8787/room/${roomCode}?${params}`;
+}
+
+function getGuestPlayerId() {
+  const key = "mpito_player_id";
+  const storedId = sessionStorage.getItem(key);
+  if (storedId) return storedId;
+
+  const id = crypto.randomUUID();
+  sessionStorage.setItem(key, id);
+  return id;
 }
 
 function RoomClient() {
@@ -96,29 +106,38 @@ function RoomClient() {
           await supabase.auth.getSession();
         if (sessionError) throw sessionError;
 
-        let session = sessionData.session;
-        if (!session) {
+        const session = sessionData.session;
+        if (session) {
+          id = session.user.id;
+          accessToken = session.access_token;
+        } else {
           const { data, error } = await supabase.auth.signInAnonymously({
             options: { data: { display_name: playerName } },
           });
-          if (error) throw error;
-          session = data.session;
+          if (error) {
+            const message = error.message.toLowerCase();
+            if (
+              message.includes("anonymous") &&
+              message.includes("disabled")
+            ) {
+              id = getGuestPlayerId();
+            } else {
+              throw error;
+            }
+          } else if (data.session) {
+            id = data.session.user.id;
+            accessToken = data.session.access_token;
+          } else {
+            throw new Error("Supabase did not return an authenticated session.");
+          }
         }
-        if (!session) {
-          throw new Error("Supabase did not return an authenticated session.");
-        }
-
-        id = session.user.id;
-        accessToken = session.access_token;
       } else {
-        const key = "mpito_player_id";
-        id = sessionStorage.getItem(key) || crypto.randomUUID();
-        sessionStorage.setItem(key, id);
+        id = getGuestPlayerId();
       }
 
       if (cancelled) return;
       setPlayerId(id);
-      ws = new WebSocket(buildWebSocketUrl(roomCode, playerName));
+      ws = new WebSocket(buildWebSocketUrl(roomCode, playerName, id));
       wsRef.current = ws;
 
       ws.onopen = () => {

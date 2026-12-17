@@ -13,12 +13,14 @@ Run the Supabase schema that creates `profiles`, `game_matches`,
 in the Supabase SQL Editor. The migration adds the service-only RPC used by the
 Worker to save a completed match and update profile totals.
 
-### 2. Configure Supabase Auth
+### 2. Configure Supabase Auth (optional)
 
-In the Supabase dashboard, enable **Anonymous Sign-Ins** under Authentication
-providers. The room uses an anonymous Supabase account when a player has no
-session, so their profile can be tied to a real Supabase user ID without
-requiring a sign-in screen.
+The **Pass-and-Play** mode at `/party` runs on one device and does not require
+Supabase Auth or player accounts. Online rooms also fall back to guest
+identities if Anonymous Sign-Ins are disabled; those guest matches are not
+added to the account-based leaderboard. To include online players in
+leaderboards without adding a sign-in screen, enable **Anonymous Sign-Ins**
+under Authentication providers.
 
 ### 3. Configure the web app
 

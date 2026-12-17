@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Gamepad2, Users, Sparkles } from "lucide-react";
+import Link from "next/link";
+import { Gamepad2, Users, Sparkles, Smartphone } from "lucide-react";
 
 function generateRoomCode() {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -44,6 +45,24 @@ export default function HomePage() {
         </p>
       </div>
 
+      <section className="mb-4 rounded-2xl border border-violet-500/30 bg-violet-500/10 p-5 text-center">
+        <div className="mb-2 flex items-center justify-center gap-2 text-violet-300">
+          <Smartphone className="h-5 w-5" />
+          <h2 className="font-bold">Everyone together, one phone</h2>
+        </div>
+        <p className="mb-4 text-sm text-zinc-400">
+          Add everyone&apos;s names, then pass the phone around for rotating
+          turns. No account or extra phones needed.
+        </p>
+        <Link
+          href="/party"
+          className="flex w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 py-3.5 font-semibold text-white transition hover:bg-violet-500 active:scale-[0.99]"
+        >
+          <Sparkles className="h-4 w-4" />
+          Play on One Phone
+        </Link>
+      </section>
+
       <div className="space-y-5 rounded-2xl border border-zinc-800 bg-zinc-900/70 p-6">
         <div>
           <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-zinc-400">
@@ -61,10 +80,10 @@ export default function HomePage() {
 
         <button
           onClick={handleCreateRoom}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 py-3.5 font-semibold text-white transition hover:bg-violet-500 active:scale-[0.99]"
+          className="flex w-full items-center justify-center gap-2 rounded-xl bg-zinc-800 px-4 py-3.5 font-semibold text-white transition hover:bg-zinc-700 active:scale-[0.99]"
         >
           <Sparkles className="h-4 w-4" />
-          Create New Room
+          Create Online Room
         </button>
 
         <div className="relative flex items-center py-1">
