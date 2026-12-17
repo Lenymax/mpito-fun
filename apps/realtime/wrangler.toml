@@ -3,6 +3,9 @@ main = "src/index.ts"
 compatibility_date = "2026-01-01"
 workers_dev = true
 
+[vars]
+NEXT_PUBLIC_SUPABASE_URL = "https://hpafvrliqpfbhirgscae.supabase.co"
+
 [durable_objects]
 bindings = [
   { name = "GAME_ROOM", class_name = "GameRoom" }
