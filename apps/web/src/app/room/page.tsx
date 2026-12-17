@@ -3,6 +3,9 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Copy, Check, Crown, Play, Users } from "lucide-react";
+import { CouplesSyncView } from "@/components/games/CouplesSyncView";
+import { HintRushView } from "@/components/games/HintRushView";
+import { TruthOrDareView } from "@/components/games/TruthOrDareView";
 
 interface Player {
   id: string;
@@ -17,6 +20,7 @@ interface RoomState {
   players: Record<string, Player>;
   turnOrder: string[];
   currentTurnIndex: number;
+  roundData: Record<string, unknown>;
 }
 
 const GAMES = [
@@ -29,10 +33,15 @@ const GAMES = [
 ];
 
 function buildWebSocketUrl(roomCode: string, name: string, playerId: string) {
-  const params = `name=${encodeURIComponent(name)}&playerId=${encodeURIComponent(playerId)}`;
+  const params = new URLSearchParams({ name, playerId });
   const envUrl = process.env.NEXT_PUBLIC_REALTIME_URL;
   if (envUrl) {
-    return `${envUrl.replace(/\/$/, "")}/room/${roomCode}?${params}`;
+    const url = new URL(envUrl);
+    if (url.protocol === "https:") url.protocol = "wss:";
+    if (url.protocol === "http:") url.protocol = "ws:";
+    url.pathname = `${url.pathname.replace(/\/$/, "")}/room/${roomCode}`;
+    url.search = params.toString();
+    return url.toString();
   }
 
   if (typeof window !== "undefined") {
@@ -106,6 +115,11 @@ function RoomClient() {
 
   const me = roomState?.players[playerId];
   const playerList = Object.values(roomState?.players || {});
+  const activePlayerId =
+    roomState?.turnOrder[roomState.currentTurnIndex] || playerList[0]?.id || "";
+  const activePlayerName =
+    roomState?.players[activePlayerId]?.name || "Player";
+  const roundData = roomState?.roundData || {};
 
   return (
     <main className="mx-auto max-w-md px-5 py-8">
@@ -157,6 +171,44 @@ function RoomClient() {
           </div>
         ))}
       </div>
+
+      {roomState?.gameType === "truth-or-dare" && (
+        <div className="mb-5">
+          <TruthOrDareView
+            activePlayerId={activePlayerId}
+            activePlayerName={activePlayerName}
+            isMyTurn={activePlayerId === playerId}
+            isHost={Boolean(me?.isHost)}
+            roundData={roundData}
+            onAction={sendAction}
+          />
+        </div>
+      )}
+
+      {roomState?.gameType === "couples-sync" && (
+        <div className="mb-5">
+          <CouplesSyncView
+            players={playerList}
+            myId={playerId}
+            isHost={Boolean(me?.isHost)}
+            roundData={roundData}
+            onAction={sendAction}
+          />
+        </div>
+      )}
+
+      {roomState?.gameType === "hint-rush" && (
+        <div className="mb-5">
+          <HintRushView
+            activePlayerName={activePlayerName}
+            isClueGiver={activePlayerId === playerId}
+            isHost={Boolean(me?.isHost)}
+            myId={playerId}
+            roundData={roundData}
+            onAction={sendAction}
+          />
+        </div>
+      )}
 
       <div className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-4">
         <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-400">

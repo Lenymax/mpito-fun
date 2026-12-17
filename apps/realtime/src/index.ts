@@ -118,6 +118,25 @@ export class GameRoom extends DurableObject<Env> {
         break;
       }
 
+      case "SET_ROUND_DATA": {
+        const patch = msg.payload?.roundData as Record<string, unknown> | undefined;
+        if (patch) {
+          this.state!.roundData = { ...this.state!.roundData, ...patch };
+        }
+        break;
+      }
+
+      case "SUBMIT_ANSWER": {
+        const answer = String(msg.payload?.answer ?? "").slice(0, 140);
+        const existing =
+          (this.state!.roundData.answers as Record<string, string>) || {};
+        this.state!.roundData = {
+          ...this.state!.roundData,
+          answers: { ...existing, [meta.playerId]: answer },
+        };
+        break;
+      }
+
       case "NEXT_TURN": {
         const total = this.state!.turnOrder.length;
         if (total > 0) {
@@ -139,6 +158,13 @@ export class GameRoom extends DurableObject<Env> {
         if (this.state!.players[targetId] && Number.isFinite(points)) {
           this.state!.players[targetId].score += points;
         }
+        break;
+      }
+
+      case "RESET_TO_LOBBY": {
+        if (!player.isHost) return;
+        this.state!.gameType = "lobby";
+        this.state!.roundData = {};
         break;
       }
 

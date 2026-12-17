@@ -5,6 +5,11 @@
     "apps/*",
     "packages/*"
   ],
+  "overrides": {
+    "next": {
+      "postcss": "^8.5.35"
+    }
+  },
   "scripts": {
     "dev:realtime": "npm --workspace=apps/realtime run dev",
     "dev:web": "npm --workspace=apps/web run dev",
