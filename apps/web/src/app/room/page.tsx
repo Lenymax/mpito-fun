@@ -1,11 +1,12 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Copy, Check, Crown, Play, Users } from "lucide-react";
 import { CouplesSyncView } from "@/components/games/CouplesSyncView";
 import { HintRushView } from "@/components/games/HintRushView";
 import { TruthOrDareView } from "@/components/games/TruthOrDareView";
+import { getSupabase, isSupabaseConfigured } from "@/lib/supabase";
 
 interface Player {
   id: string;
@@ -21,6 +22,7 @@ interface RoomState {
   turnOrder: string[];
   currentTurnIndex: number;
   roundData: Record<string, unknown>;
+  matchRecorded?: boolean;
 }
 
 const GAMES = [
@@ -32,8 +34,8 @@ const GAMES = [
   { id: "dice", label: "Dice" },
 ];
 
-function buildWebSocketUrl(roomCode: string, name: string, playerId: string) {
-  const params = new URLSearchParams({ name, playerId });
+function buildWebSocketUrl(roomCode: string, name: string) {
+  const params = new URLSearchParams({ name });
   const envUrl = process.env.NEXT_PUBLIC_REALTIME_URL;
   if (envUrl) {
     const url = new URL(envUrl);
@@ -46,7 +48,6 @@ function buildWebSocketUrl(roomCode: string, name: string, playerId: string) {
 
   if (typeof window !== "undefined") {
     const host = window.location.hostname;
-    // Automatically map Codespaces port 3000 -> 8787
     if (host.endsWith(".app.github.dev")) {
       const wsHost = host.replace("-3000.", "-8787.");
       return `wss://${wsHost}/room/${roomCode}?${params}`;
@@ -61,46 +62,123 @@ function RoomClient() {
   const roomCode = (searchParams.get("code") || "MP42").toUpperCase();
   const playerName = searchParams.get("name") || "Guest";
 
-  const playerId = useMemo(() => {
-    if (typeof window === "undefined") return "temp";
-    const key = "mpito_player_id";
-    let id = sessionStorage.getItem(key);
-    if (!id) {
-      id = crypto.randomUUID();
-      sessionStorage.setItem(key, id);
-    }
-    return id;
-  }, []);
-
   const [roomState, setRoomState] = useState<RoomState | null>(null);
-  const [status, setStatus] = useState<"connecting" | "connected" | "closed">(
-    "connecting"
-  );
+  const [playerId, setPlayerId] = useState("");
+  const [status, setStatus] = useState<
+    "connecting" | "connected" | "closed" | "error"
+  >("connecting");
+  const [connectionError, setConnectionError] = useState<string | null>(null);
+  const [matchMessage, setMatchMessage] = useState<string | null>(null);
+  const [matchError, setMatchError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const wsRef = useRef<WebSocket | null>(null);
 
   useEffect(() => {
-    const wsUrl = buildWebSocketUrl(roomCode, playerName, playerId);
-    const ws = new WebSocket(wsUrl);
-    wsRef.current = ws;
+    let cancelled = false;
+    let ws: WebSocket | null = null;
 
-    ws.onopen = () => setStatus("connected");
-    ws.onclose = () => setStatus("closed");
-    ws.onmessage = (event) => {
-      try {
-        const data = JSON.parse(event.data);
-        if (data.type === "STATE_SYNC") {
-          setRoomState(data.state);
+    async function connect() {
+      setStatus("connecting");
+      setConnectionError(null);
+      setMatchMessage(null);
+      setMatchError(null);
+
+      let accessToken: string | undefined;
+      let id: string;
+
+      if (isSupabaseConfigured) {
+        const supabase = getSupabase();
+        if (!supabase) {
+          throw new Error("Supabase browser configuration is incomplete.");
         }
-      } catch {
-        // Ignore malformed packets
-      }
-    };
 
-    return () => ws.close();
-  }, [roomCode, playerName, playerId]);
+        const { data: sessionData, error: sessionError } =
+          await supabase.auth.getSession();
+        if (sessionError) throw sessionError;
+
+        let session = sessionData.session;
+        if (!session) {
+          const { data, error } = await supabase.auth.signInAnonymously({
+            options: { data: { display_name: playerName } },
+          });
+          if (error) throw error;
+          session = data.session;
+        }
+        if (!session) {
+          throw new Error("Supabase did not return an authenticated session.");
+        }
+
+        id = session.user.id;
+        accessToken = session.access_token;
+      } else {
+        const key = "mpito_player_id";
+        id = sessionStorage.getItem(key) || crypto.randomUUID();
+        sessionStorage.setItem(key, id);
+      }
+
+      if (cancelled) return;
+      setPlayerId(id);
+      ws = new WebSocket(buildWebSocketUrl(roomCode, playerName));
+      wsRef.current = ws;
+
+      ws.onopen = () => {
+        ws?.send(
+          JSON.stringify({ type: "AUTH", payload: { accessToken } })
+        );
+      };
+      ws.onclose = () => {
+        if (!cancelled) {
+          setStatus((current) => (current === "error" ? "error" : "closed"));
+        }
+      };
+      ws.onerror = () => {
+        if (!cancelled) {
+          setStatus("error");
+          setConnectionError("Could not connect to the realtime room.");
+        }
+      };
+      ws.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          if (data.type === "AUTH_OK") {
+            setPlayerId(data.playerId);
+            setStatus("connected");
+          } else if (data.type === "AUTH_ERROR") {
+            setStatus("error");
+            setConnectionError(data.message || "Supabase authentication failed.");
+          } else if (data.type === "ACTION_ERROR") {
+            setMatchError(data.message || "The action could not be completed.");
+          } else if (data.type === "MATCH_SAVED") {
+            setMatchError(null);
+            setMatchMessage("Match saved to your leaderboard profile.");
+          } else if (data.type === "STATE_SYNC") {
+            setRoomState(data.state);
+          }
+        } catch {
+          // Ignore malformed packets.
+        }
+      };
+    }
+
+    connect().catch((error: unknown) => {
+      if (cancelled) return;
+      setStatus("error");
+      setConnectionError(
+        error instanceof Error ? error.message : "Could not start the room."
+      );
+    });
+
+    return () => {
+      cancelled = true;
+      ws?.close();
+    };
+  }, [roomCode, playerName]);
 
   const sendAction = (type: string, payload?: Record<string, unknown>) => {
+    if (type === "END_MATCH") {
+      setMatchError(null);
+      setMatchMessage(null);
+    }
     if (wsRef.current?.readyState === WebSocket.OPEN) {
       wsRef.current.send(JSON.stringify({ type, payload }));
     }
@@ -146,12 +224,32 @@ function RoomClient() {
         </span>
         <span
           className={
-            status === "connected" ? "text-emerald-400" : "text-amber-400"
+            status === "connected"
+              ? "text-emerald-400"
+              : status === "error"
+                ? "text-rose-400"
+                : "text-amber-400"
           }
         >
           ● {status}
         </span>
       </div>
+
+      {connectionError && (
+        <p className="mb-4 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-300">
+          {connectionError}
+        </p>
+      )}
+      {matchMessage && (
+        <p className="mb-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-300">
+          {matchMessage}
+        </p>
+      )}
+      {matchError && (
+        <p className="mb-4 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-300">
+          {matchError}
+        </p>
+      )}
 
       <div className="mb-6 space-y-2">
         {playerList.map((p) => (
@@ -234,6 +332,15 @@ function RoomClient() {
             );
           })}
         </div>
+        {me?.isHost && roomState && roomState.gameType !== "lobby" && (
+          <button
+            disabled={roomState.matchRecorded}
+            onClick={() => sendAction("END_MATCH")}
+            className="mt-4 w-full rounded-xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {roomState.matchRecorded ? "MATCH SAVED" : "FINISH & SAVE MATCH"}
+          </button>
+        )}
       </div>
     </main>
   );
