@@ -3,6 +3,7 @@ name: Deploy Mpito Fun
 on:
   push:
     branches: [main]
+  workflow_dispatch:
 
 jobs:
   deploy-realtime:
