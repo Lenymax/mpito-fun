@@ -2,15 +2,31 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Check, RotateCcw, SkipForward, Users } from "lucide-react";
-import { DARE_PROMPTS, pickRandom, TRUTH_PROMPTS } from "@/lib/prompts";
+import {
+  ArrowLeft,
+  Check,
+  Flame,
+  Moon,
+  RotateCcw,
+  SkipForward,
+  Users,
+} from "lucide-react";
+import {
+  DARE_PROMPTS,
+  LUNA_BASIC_PROMPTS,
+  pickRandom,
+  SPICY_DARE_PROMPTS,
+  SPICY_TRUTH_PROMPTS,
+  TRUTH_PROMPTS,
+} from "@/lib/prompts";
 
 interface PartyPlayer {
   id: string;
   name: string;
 }
 
-type TaskType = "truth" | "dare";
+type PartyMode = "classic" | "luna-basic" | "spicy-18";
+type TaskType = "truth" | "dare" | "luna";
 
 interface Task {
   type: TaskType;
@@ -20,6 +36,8 @@ interface Task {
 export default function PartyPage() {
   const [players, setPlayers] = useState<PartyPlayer[]>([]);
   const [name, setName] = useState("");
+  const [gameMode, setGameMode] = useState<PartyMode>("classic");
+  const [ageConfirmed, setAgeConfirmed] = useState(false);
   const [started, setStarted] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [task, setTask] = useState<Task | null>(null);
@@ -48,6 +66,10 @@ export default function PartyPage() {
       setError("Add at least two players to start.");
       return;
     }
+    if (gameMode === "spicy-18" && !ageConfirmed) {
+      setError("Confirm that every player is 18 or older to continue.");
+      return;
+    }
     setCurrentIndex(0);
     setTask(null);
     setStarted(true);
@@ -55,8 +77,20 @@ export default function PartyPage() {
   };
 
   const drawTask = (type?: TaskType) => {
-    const taskType = type ?? (Math.random() < 0.5 ? "truth" : "dare");
-    const prompts = taskType === "truth" ? TRUTH_PROMPTS : DARE_PROMPTS;
+    const taskType: TaskType =
+      gameMode === "luna-basic"
+        ? "luna"
+        : type ?? (Math.random() < 0.5 ? "truth" : "dare");
+    const prompts =
+      taskType === "luna"
+        ? LUNA_BASIC_PROMPTS
+        : gameMode === "spicy-18"
+          ? taskType === "truth"
+            ? SPICY_TRUTH_PROMPTS
+            : SPICY_DARE_PROMPTS
+          : taskType === "truth"
+            ? TRUTH_PROMPTS
+            : DARE_PROMPTS;
     const prefix = `${taskType}:`;
     const usedForType = usedTasks.filter((used) => used.startsWith(prefix));
     const available = prompts.filter(
@@ -104,6 +138,56 @@ export default function PartyPage() {
             Everyone shares this phone. Add names in turn order; no account or
             second phone is needed.
           </p>
+
+          <div className="mt-5">
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+              Game mode
+            </p>
+            <div className="grid grid-cols-3 gap-2">
+              {([
+                { id: "classic", label: "Classic" },
+                { id: "luna-basic", label: "Luna Basic" },
+                { id: "spicy-18", label: "Spicy 18+" },
+              ] as const).map((mode) => (
+                <button
+                  key={mode.id}
+                  type="button"
+                  aria-pressed={gameMode === mode.id}
+                  onClick={() => {
+                    setGameMode(mode.id);
+                    if (mode.id === "spicy-18") setAgeConfirmed(false);
+                    setError(null);
+                  }}
+                  className={`min-h-11 rounded-lg border px-2 py-2 text-xs font-semibold ${
+                    gameMode === mode.id
+                      ? mode.id === "spicy-18"
+                        ? "border-rose-500 bg-rose-500/15 text-rose-200"
+                        : "border-violet-500 bg-violet-500/15 text-white"
+                      : "border-zinc-700 bg-zinc-950 text-zinc-400 hover:border-zinc-600"
+                  }`}
+                >
+                  {mode.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {gameMode === "spicy-18" && (
+            <div className="mt-3 space-y-3 rounded-lg border border-rose-500/30 bg-rose-500/5 p-3">
+              <p className="text-xs text-amber-300">
+                Self-declared age check only. Payment and access controls are not configured.
+              </p>
+              <label className="flex items-start gap-2 text-xs text-zinc-200">
+                <input
+                  type="checkbox"
+                  checked={ageConfirmed}
+                  onChange={(event) => setAgeConfirmed(event.target.checked)}
+                  className="mt-0.5 accent-rose-500"
+                />
+                I confirm every player is 18 or older.
+              </label>
+            </div>
+          )}
 
           <form onSubmit={addPlayer} className="mt-5 flex gap-2">
             <label className="sr-only" htmlFor="party-player-name">
@@ -179,8 +263,16 @@ export default function PartyPage() {
 
           {task ? (
             <div className="rounded-2xl border border-violet-500/30 bg-violet-500/10 p-5 text-center">
-              <span className="text-xs font-bold uppercase tracking-widest text-violet-300">
-                {task.type}
+              <span
+                className={`text-xs font-bold uppercase tracking-widest ${
+                  gameMode === "spicy-18" ? "text-rose-300" : "text-violet-300"
+                }`}
+              >
+                {gameMode === "spicy-18"
+                  ? `18+ preview: ${task.type}`
+                  : task.type === "luna"
+                    ? "Luna Basic"
+                    : task.type}
               </span>
               <p className="mt-3 text-lg font-semibold leading-relaxed text-white">
                 {task.prompt}
@@ -188,6 +280,11 @@ export default function PartyPage() {
               <p className="mt-4 text-xs text-zinc-400">
                 Anyone can pass on a task. Keep it fun and respectful.
               </p>
+              {gameMode === "spicy-18" && (
+                <p className="mt-2 text-xs text-amber-300">
+                  Preview only; this is not paid access.
+                </p>
+              )}
             </div>
           ) : (
             <div className="space-y-3">
@@ -196,24 +293,40 @@ export default function PartyPage() {
                 onClick={() => drawTask()}
                 className="w-full rounded-xl bg-amber-500 px-4 py-3.5 font-bold text-zinc-950 hover:bg-amber-400"
               >
-                Give me a random task
+                {gameMode === "luna-basic"
+                  ? "Give me a Luna question"
+                  : "Give me a random task"}
               </button>
-              <div className="grid grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={() => drawTask("truth")}
-                  className="rounded-xl bg-sky-600 px-4 py-3 font-bold text-white hover:bg-sky-500"
-                >
-                  Truth
-                </button>
-                <button
-                  type="button"
-                  onClick={() => drawTask("dare")}
-                  className="rounded-xl bg-rose-600 px-4 py-3 font-bold text-white hover:bg-rose-500"
-                >
-                  Dare
-                </button>
-              </div>
+              {gameMode !== "luna-basic" && (
+                <div className="grid grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => drawTask("truth")}
+                    className="rounded-xl bg-sky-600 px-4 py-3 font-bold text-white hover:bg-sky-500"
+                  >
+                    Truth
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => drawTask("dare")}
+                    className="rounded-xl bg-rose-600 px-4 py-3 font-bold text-white hover:bg-rose-500"
+                  >
+                    Dare
+                  </button>
+                </div>
+              )}
+              {gameMode === "spicy-18" && (
+                <p className="text-center text-xs text-rose-200">
+                  <Flame className="mr-1 inline h-3.5 w-3.5" />
+                  18+ preview. Anyone can pass on a prompt.
+                </p>
+              )}
+              {gameMode === "luna-basic" && (
+                <p className="text-center text-xs text-sky-200">
+                  <Moon className="mr-1 inline h-3.5 w-3.5" />
+                  Take turns answering. Anyone can pass.
+                </p>
+              )}
             </div>
           )}
 

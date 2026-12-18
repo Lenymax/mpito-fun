@@ -10,8 +10,15 @@ realtime rooms, and Supabase Auth/Postgres for profiles and leaderboards.
 Run the Supabase schema that creates `profiles`, `game_matches`,
 `match_participants`, the leaderboard views, and the signup trigger. Then run
 [`supabase/migrations/202612170001_record_game_match.sql`](./supabase/migrations/202612170001_record_game_match.sql)
-in the Supabase SQL Editor. The migration adds the service-only RPC used by the
-Worker to save a completed match and update profile totals.
+and [`supabase/migrations/202612180001_add_luna_and_spicy_game_types.sql`](./supabase/migrations/202612180001_add_luna_and_spicy_game_types.sql)
+in the Supabase SQL Editor. These migrations add and update the service-only
+RPC used by the Worker to save a completed match and update profile totals.
+
+Luna Basic and the age-confirmed Spicy 18+ prompt set are available in preview.
+Payment checkout and server-side paid-entitlement enforcement are not
+configured, and age confirmation is self-declared; do not treat the Spicy
+preview as a paid or verified-age feature until billing and trusted entitlement
+and age validation are implemented.
 
 ### 2. Configure Supabase Auth (optional)
 

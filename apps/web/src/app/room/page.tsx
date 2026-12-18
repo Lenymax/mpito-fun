@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { Copy, Check, Crown, Play, Users } from "lucide-react";
 import { CouplesSyncView } from "@/components/games/CouplesSyncView";
 import { HintRushView } from "@/components/games/HintRushView";
+import { LunaBasicView } from "@/components/games/LunaBasicView";
 import { TruthOrDareView } from "@/components/games/TruthOrDareView";
 import { getSupabase, isSupabaseConfigured } from "@/lib/supabase";
 
@@ -27,6 +28,8 @@ interface RoomState {
 
 const GAMES = [
   { id: "truth-or-dare", label: "Truth or Dare" },
+  { id: "spicy-truth-or-dare", label: "Spicy Truth or Dare · 18+" },
+  { id: "luna-basic", label: "Luna Basic" },
   { id: "hint-rush", label: "Hint Rush" },
   { id: "couples-sync", label: "Couples Sync" },
   { id: "color-clash", label: "Color Clash (Cards)" },
@@ -289,12 +292,25 @@ function RoomClient() {
         ))}
       </div>
 
-      {roomState?.gameType === "truth-or-dare" && (
+      {(roomState?.gameType === "truth-or-dare" ||
+        roomState?.gameType === "spicy-truth-or-dare") && (
         <div className="mb-5">
           <TruthOrDareView
             activePlayerId={activePlayerId}
             activePlayerName={activePlayerName}
             isMyTurn={activePlayerId === playerId}
+            isHost={Boolean(me?.isHost)}
+            roundData={roundData}
+            onAction={sendAction}
+            isSpicy={roomState.gameType === "spicy-truth-or-dare"}
+          />
+        </div>
+      )}
+
+      {roomState?.gameType === "luna-basic" && (
+        <div className="mb-5">
+          <LunaBasicView
+            activePlayerName={activePlayerName}
             isHost={Boolean(me?.isHost)}
             roundData={roundData}
             onAction={sendAction}

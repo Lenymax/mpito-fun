@@ -1,6 +1,13 @@
 "use client";
 
-import { DARE_PROMPTS, TRUTH_PROMPTS, pickRandom } from "@/lib/prompts";
+import { useState } from "react";
+import {
+  DARE_PROMPTS,
+  SPICY_DARE_PROMPTS,
+  SPICY_TRUTH_PROMPTS,
+  TRUTH_PROMPTS,
+  pickRandom,
+} from "@/lib/prompts";
 import { Flame, CheckCircle2, SkipForward } from "lucide-react";
 
 interface Props {
@@ -10,6 +17,7 @@ interface Props {
   roundData: Record<string, unknown>;
   onAction: (type: string, payload?: Record<string, unknown>) => void;
   activePlayerId: string;
+  isSpicy?: boolean;
 }
 
 export function TruthOrDareView({
@@ -19,13 +27,21 @@ export function TruthOrDareView({
   roundData,
   onAction,
   activePlayerId,
+  isSpicy = false,
 }: Props) {
+  const [ageConfirmed, setAgeConfirmed] = useState(false);
   const mode = roundData.mode as "truth" | "dare" | undefined;
   const prompt = roundData.prompt as string | undefined;
 
   const choose = (type: "truth" | "dare") => {
-    const nextPrompt =
-      type === "truth" ? pickRandom(TRUTH_PROMPTS) : pickRandom(DARE_PROMPTS);
+    const prompts = isSpicy
+      ? type === "truth"
+        ? SPICY_TRUTH_PROMPTS
+        : SPICY_DARE_PROMPTS
+      : type === "truth"
+        ? TRUTH_PROMPTS
+        : DARE_PROMPTS;
+    const nextPrompt = pickRandom(prompts);
     onAction("SET_ROUND_DATA", {
       roundData: { mode: type, prompt: nextPrompt },
     });
@@ -38,11 +54,36 @@ export function TruthOrDareView({
     onAction("NEXT_TURN", { roundData: {} });
   };
 
+  if (isSpicy && !ageConfirmed) {
+    return (
+      <div className="space-y-4 rounded-2xl border border-rose-500/30 bg-zinc-900/80 p-5">
+        <div className="flex items-center gap-2 text-rose-300">
+          <Flame className="h-4 w-4" />
+          <h2 className="text-sm font-bold">Spicy Truth or Dare · 18+ Preview</h2>
+        </div>
+        <p className="text-sm text-zinc-300">
+          Confirm you are 18 or older before viewing this flirtatious prompt set.
+          Anyone can skip a prompt.
+        </p>
+        <p className="text-xs text-amber-300">
+          Self-declared age check only. Checkout and paid-access enforcement are not configured.
+        </p>
+        <button
+          onClick={() => setAgeConfirmed(true)}
+          className="w-full rounded-xl bg-rose-600 py-3 text-sm font-bold text-white hover:bg-rose-500"
+        >
+          I am 18 or older
+        </button>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5">
       <div className="flex items-center justify-between">
         <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-rose-400">
-          <Flame className="h-4 w-4" /> Truth or Dare
+          <Flame className="h-4 w-4" />
+          {isSpicy ? "Spicy Truth or Dare · 18+ Preview" : "Truth or Dare"}
         </span>
         <span className="text-xs text-zinc-400">
           Turn: <strong className="text-white">{activePlayerName}</strong>

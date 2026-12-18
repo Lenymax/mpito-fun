@@ -16,6 +16,35 @@ export const DARE_PROMPTS = [
   "Type your next message using only emojis and let everyone guess what it means.",
 ];
 
+export const LUNA_BASIC_PROMPTS = [
+  "What song can instantly improve your mood?",
+  "What small thing makes you feel appreciated?",
+  "Choose your ideal free afternoon: outdoors, at home, or exploring somewhere new?",
+  "What is a skill you would love to learn just for fun?",
+  "Which meal would you happily eat more than once a week?",
+  "What is a kind thing someone did for you that you still remember?",
+  "If you could take a weekend trip tomorrow, where would you go?",
+  "What is one thing you are looking forward to this month?",
+];
+
+export const SPICY_TRUTH_PROMPTS = [
+  "What kind of compliment makes you blush?",
+  "What is your idea of a perfect romantic evening?",
+  "What quality do you find most charming in someone?",
+  "Have you ever had a crush you kept secret?",
+  "What is the boldest first move you would make on a date?",
+  "Which song would you put on a flirty playlist?",
+];
+
+export const SPICY_DARE_PROMPTS = [
+  "Give someone a sincere, flirty compliment, if they are comfortable receiving one.",
+  "Deliver your best movie-style romantic line to the group.",
+  "Describe your ideal date in three dramatic sentences.",
+  "Share a favorite feel-good love song and sing one line if you want to.",
+  "Let the group choose a harmless, charming nickname for your next turn.",
+  "Strike a playful red-carpet pose; anyone can pass without explanation.",
+];
+
 export const COUPLES_PROMPTS = [
   "Who is more likely to say 'we have food at home'?",
   "What is our ideal lazy Sunday activity?",

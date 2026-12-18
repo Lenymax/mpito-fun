@@ -20,6 +20,8 @@ interface RoomState {
   gameType:
     | "lobby"
     | "truth-or-dare"
+    | "spicy-truth-or-dare"
+    | "luna-basic"
     | "hint-rush"
     | "couples-sync"
     | "color-clash"
@@ -41,6 +43,8 @@ interface SocketAttachment {
 
 const GAME_TYPES = [
   "truth-or-dare",
+  "spicy-truth-or-dare",
+  "luna-basic",
   "hint-rush",
   "couples-sync",
   "color-clash",
