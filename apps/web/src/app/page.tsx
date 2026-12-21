@@ -10,6 +10,7 @@ import {
   getSavedAvatar,
   type AccentId,
 } from "@/components/AvatarPicker";
+import { AccountAccess } from "@/components/AccountAccess";
 import { DailyWheelModal } from "@/components/DailyWheelModal";
 
 function generateRoomCode() {
@@ -139,11 +140,12 @@ export default function HomePage() {
         </form>
       </section>
 
-      <div className="mt-5 flex items-center justify-between">
+      <div className="mt-5 grid grid-cols-3 gap-2">
         <DailyWheelModal />
+        <AccountAccess />
         <Link
           href="/leaderboard"
-          className="btn-toy inline-flex items-center gap-2 bg-pink-200 px-4 py-3 text-sm"
+          className="btn-toy inline-flex items-center justify-center gap-1.5 bg-pink-200 px-2 py-3 text-xs"
         >
           <Trophy className="h-4 w-4" /> Scores
         </Link>

@@ -7,15 +7,22 @@ realtime rooms, and Supabase Auth/Postgres for profiles and leaderboards.
 
 ### 1. Apply the database SQL
 
-Run the Supabase schema that creates `profiles`, `game_matches`,
-`match_participants`, the leaderboard views, and the signup trigger. Then run
+Ensure the base tables in your Supabase project include `profiles`,
+`game_matches`, `match_participants`, `coin_transactions`, and `unlocked_items`.
+Then run
 [`supabase/migrations/202612170001_record_game_match.sql`](./supabase/migrations/202612170001_record_game_match.sql)
 and [`supabase/migrations/202612180001_add_luna_and_spicy_game_types.sql`](./supabase/migrations/202612180001_add_luna_and_spicy_game_types.sql)
-in the Supabase SQL Editor. These migrations add and update the service-only
-RPC used by the Worker to save a completed match and update profile totals.
-Daily account spins also require the existing service-only
-`adjust_coins(p_user_id uuid, p_amount integer)` RPC. The Worker verifies the
-Supabase access token, awards a server-selected reward, and enforces a 24-hour
+in the Supabase SQL Editor, followed by
+[`supabase/migrations/202612210001_sync_game_match_types.sql`](./supabase/migrations/202612210001_sync_game_match_types.sql).
+Then run
+[`supabase/migrations/202612210002_add_profile_leaderboard_security.sql`](./supabase/migrations/202612210002_add_profile_leaderboard_security.sql).
+Run any migrations not yet applied in that order after the base tables exist.
+They add the service-only match and coin RPCs, create profiles for new and
+existing Auth users, expose read-only leaderboard views, and enable
+deny-by-default RLS on the underlying tables. The game-type migration allows
+every shipped game in saved matches; without it, Luna Basic, Spicy Truth or
+Dare, and Charades matches cannot be saved. Daily account spins verify the
+Supabase access token, award a server-selected reward, and enforce a 24-hour
 per-user cooldown in a Durable Object; guest spins are limited in the browser.
 
 Luna Basic and the age-confirmed Spicy 18+ prompt set are available in preview.
@@ -27,11 +34,18 @@ and age validation are implemented.
 ### 2. Configure Supabase Auth (optional)
 
 The **Pass-and-Play** mode at `/party` runs on one device and does not require
-Supabase Auth or player accounts. Online rooms also fall back to guest
-identities if Anonymous Sign-Ins are disabled; those guest matches are not
-added to the account-based leaderboard. To include online players in
-leaderboards without adding a sign-in screen, enable **Anonymous Sign-Ins**
-under Authentication providers.
+Supabase Auth or player accounts. The home screen's **Sign in** control uses
+email magic links for both account creation and sign-in. Enable the **Email**
+provider in Supabase Authentication, configure the project's Site URL, and
+add the production app URL and local development URL to the allowed redirect
+URLs. The app returns users to the home page after they follow the link.
+
+Guest play remains available. Online rooms also fall back to guest identities
+if Anonymous Sign-Ins are disabled; guest matches are not added to the
+account-based leaderboard. Enable **Anonymous Sign-Ins** under Authentication
+providers to use Supabase-backed guest identities. Users should sign in before
+joining an online room for eligible match results to be associated with their
+account.
 
 ### 3. Configure the web app
 

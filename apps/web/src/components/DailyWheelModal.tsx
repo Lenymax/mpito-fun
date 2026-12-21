@@ -109,9 +109,9 @@ export function DailyWheelModal() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="btn-toy inline-flex items-center justify-center gap-2 bg-amber-300 px-5 py-3 text-lg"
+        className="btn-toy inline-flex w-full items-center justify-center gap-1 bg-amber-300 px-1 py-3 text-xs"
       >
-        <Gift className="h-5 w-5" /> 🎁 SPIN
+        <Gift className="h-4 w-4" /> 🎁 SPIN
       </button>
       {open && (
         <div
