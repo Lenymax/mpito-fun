@@ -65,9 +65,13 @@ variables to your web hosting provider's environment settings before deploying
 the web app.
 
 For GitHub Actions deployments, add `NEXT_PUBLIC_SUPABASE_URL` and
-`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` under **Settings → Secrets and variables
-→ Actions**, as repository Variables or Secrets. The workflow accepts either
-storage type and checks these exact names before building the web app.
+`NEXT_PUBLIC_SUPABASE_ANON_KEY` under **Settings → Secrets and variables →
+Actions → Secrets**. The workflow also accepts the existing
+`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` secret or variable as a migration
+fallback. The web build receives the URL and browser-safe key; never add a
+service-role key to the web build. The realtime URL is discovered from the
+Cloudflare Worker deployment; set an optional `NEXT_PUBLIC_REALTIME_URL` Actions
+secret only if you need to override that generated URL.
 
 ### 4. Configure the Cloudflare Worker
 

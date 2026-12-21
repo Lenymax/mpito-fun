@@ -102,16 +102,7 @@ export function TruthOrDareView({
   };
 
   const completeTurn = (awardPoint: boolean) => {
-    if (awardPoint) {
-      onAction("ADD_SCORE", { playerId: activePlayerId, points: 10 });
-    }
-    onAction("NEXT_TURN", {
-      roundData: {
-        deckId,
-        usedPromptIds,
-        customCards,
-      },
-    });
+    onAction("COMPLETE_TOD", { completed: awardPoint });
   };
 
   const addCustomCard = (event: React.FormEvent) => {
@@ -302,7 +293,8 @@ export function TruthOrDareView({
             className="toy-input min-w-0 flex-1 px-3 py-2 text-xs"
           />
           <button type="submit" disabled={!customText.trim()} className="btn-toy bg-amber-300 px-3">
-            <Plus className="h-4 w-4" />
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            <span className="sr-only">Add custom card</span>
           </button>
         </div>
         {customCards.length > 0 && (

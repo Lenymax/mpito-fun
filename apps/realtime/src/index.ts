@@ -54,6 +54,25 @@ const AVATARS = [
 const REACTIONS = ["😂", "🔥", "👏", "😱", "💀", "🎉"];
 const TURN_DURATION_MS = 30_000;
 const CHARADES_TURN_DURATION_MS = 60_000;
+const MAX_PLAYER_SCORE = 1_000_000;
+const HINT_WORDS = [
+  { word: "MATATU", category: "Transport" },
+  { word: "SUNGLASSES", category: "Everyday" },
+  { word: "KARAOKE", category: "Hangout" },
+  { word: "CHAPATI", category: "Food" },
+  { word: "BONFIRE", category: "Outdoor" },
+  { word: "SELFIE", category: "Social" },
+  { word: "UMBRELLA", category: "Weather" },
+  { word: "FOOTBALL", category: "Sports" },
+];
+const COUPLES_PROMPTS = [
+  "Who is more likely to say 'we have food at home'?",
+  "What is our ideal lazy Sunday activity?",
+  "Who takes longer to get ready before going out?",
+  "If we booked a surprise weekend trip tomorrow, beach or mountains?",
+  "Who is better at keeping a straight face during an inside joke?",
+  "What snack do we always end up sharing (even if one of us says we don't want any)?",
+];
 
 function normalizeAnswer(value: string) {
   return value.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -92,16 +111,47 @@ function matchesAnswer(guess: string, answer: string) {
   return differences + (left.length - leftIndex) + (right.length - rightIndex) <= 1;
 }
 
-function withSpinCors(response: Response) {
-  const headers = new Headers(response.headers);
-  headers.set("Access-Control-Allow-Origin", "*");
-  headers.set("Access-Control-Allow-Methods", "POST, OPTIONS");
+function corsHeaders(request: Request) {
+  const headers = new Headers();
+  const origin = request.headers.get("Origin");
+  if (origin && isAllowedOrigin(origin)) {
+    headers.set("Access-Control-Allow-Origin", origin);
+    headers.append("Vary", "Origin");
+  }
+  headers.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   headers.set("Access-Control-Allow-Headers", "Authorization, Content-Type");
+  headers.set("Access-Control-Max-Age", "86400");
+  return headers;
+}
+
+function isAllowedOrigin(origin: string) {
+  try {
+    const url = new URL(origin);
+    return (
+      url.origin === "https://mpito-fun.pages.dev" ||
+      (url.protocol === "https:" &&
+        url.hostname.endsWith(".app.github.dev")) ||
+      url.origin === "http://localhost:3000"
+    );
+  } catch {
+    return false;
+  }
+}
+
+function withCors(request: Request, response: Response) {
+  const headers = corsHeaders(request);
+  response.headers.forEach((value, key) => {
+    if (!headers.has(key)) headers.set(key, value);
+  });
   return new Response(response.body, {
     status: response.status,
     statusText: response.statusText,
     headers,
   });
+}
+
+function addScore(player: Player, points: number) {
+  player.score = Math.min(MAX_PLAYER_SCORE, player.score + points);
 }
 
 const GAME_TYPES = [
@@ -120,16 +170,17 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
 
+    if (request.method === "OPTIONS") {
+      return withCors(request, new Response(null, { status: 204 }));
+    }
+
     if (url.pathname === "/health") {
-      return new Response("mpito-realtime ok", { status: 200 });
+      return withCors(request, new Response("mpito-realtime ok", { status: 200 }));
     }
 
     if (url.pathname === "/api/spin") {
-      if (request.method === "OPTIONS") {
-        return withSpinCors(new Response(null, { status: 204 }));
-      }
       if (request.method !== "POST") {
-        return withSpinCors(new Response("Method not allowed", {
+        return withCors(request, new Response("Method not allowed", {
           status: 405,
           headers: { Allow: "POST" },
         }));
@@ -138,7 +189,7 @@ export default {
       const authorization = request.headers.get("Authorization") || "";
       const token = authorization.match(/^Bearer (.+)$/i)?.[1];
       if (!token) {
-        return withSpinCors(
+        return withCors(request,
           new Response("Authentication required", { status: 401 })
         );
       }
@@ -147,7 +198,7 @@ export default {
       try {
         body = (await request.json()) as { userId?: unknown };
       } catch {
-        return withSpinCors(new Response("Invalid JSON body", { status: 400 }));
+        return withCors(request, new Response("Invalid JSON body", { status: 400 }));
       }
 
       if (
@@ -156,7 +207,7 @@ export default {
           body.userId
         )
       ) {
-        return withSpinCors(
+        return withCors(request,
           new Response("A valid userId is required", { status: 400 })
         );
       }
@@ -164,13 +215,13 @@ export default {
       try {
         const verifiedUserId = await verifySupabaseUser(env, token);
         if (!verifiedUserId || verifiedUserId !== body.userId) {
-          return withSpinCors(
+          return withCors(request,
             new Response("Invalid Supabase session", { status: 401 })
           );
         }
       } catch (error) {
         console.error("Failed to validate spin session", error);
-        return withSpinCors(
+        return withCors(request,
           new Response("Authentication is temporarily unavailable", {
             status: 503,
           })
@@ -180,7 +231,7 @@ export default {
       const stub = env.SPIN_REWARD.get(
         env.SPIN_REWARD.idFromName(body.userId)
       );
-      return withSpinCors(
+      return withCors(request,
         await stub.fetch("https://spin-reward.internal/", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -192,16 +243,19 @@ export default {
     // Route: /room/:code (e.g., /room/MP42)
     const match = url.pathname.match(/^\/room\/([A-Z0-9]{4,8})$/i);
     if (!match) {
-      return new Response("Mpito Fun Realtime: Use /room/<CODE>", {
+      return withCors(request, new Response("Mpito Fun Realtime: Use /room/<CODE>", {
         status: 404,
-      });
+      }));
     }
 
     const roomCode = match[1].toUpperCase();
     const id = env.GAME_ROOM.idFromName(roomCode);
     const stub = env.GAME_ROOM.get(id);
 
-    return stub.fetch(request);
+    const response = await stub.fetch(request);
+    return request.headers.get("Upgrade") === "websocket"
+      ? response
+      : withCors(request, response);
   },
 };
 
@@ -317,9 +371,170 @@ export class GameRoom extends DurableObject<Env> {
         return;
       }
 
+      case "COUPLES_START": {
+        if (
+          this.state!.gameType !== "couples-sync" ||
+          !player.isHost
+        ) {
+          return;
+        }
+        const prompt =
+          COUPLES_PROMPTS[Math.floor(Math.random() * COUPLES_PROMPTS.length)];
+        this.state!.roundData = {
+          prompt,
+          answers: {},
+          answeredPlayerIds: [],
+          revealed: false,
+        };
+        break;
+      }
+
+      case "COUPLES_REVEAL": {
+        const round = this.state!.roundData;
+        if (
+          this.state!.gameType !== "couples-sync" ||
+          !player.isHost ||
+          typeof round.prompt !== "string" ||
+          round.revealed === true
+        ) {
+          return;
+        }
+        const answers = (round.answers as Record<string, string>) || {};
+        const values = this.state!.turnOrder.map((id) =>
+          typeof answers[id] === "string" ? answers[id].trim().toLowerCase() : ""
+        );
+        const matched =
+          values.length >= 2 &&
+          values.every((answer) => answer.length > 0) &&
+          new Set(values).size === 1;
+        if (matched) {
+          for (const id of this.state!.turnOrder) {
+            const participant = this.state!.players[id];
+            if (participant) addScore(participant, 15);
+          }
+        }
+        this.state!.roundData = { ...round, revealed: true };
+        break;
+      }
+
+      case "HINT_RUSH_START": {
+        const clueGiverId = this.state!.turnOrder[this.state!.currentTurnIndex];
+        if (
+          this.state!.gameType !== "hint-rush" ||
+          (!player.isHost && clueGiverId !== meta.playerId) ||
+          typeof this.state!.roundData.word === "string"
+        ) {
+          return;
+        }
+        const pick = HINT_WORDS[Math.floor(Math.random() * HINT_WORDS.length)];
+        this.state!.roundData = {
+          word: pick.word,
+          category: pick.category,
+          hints: [],
+          winnerName: "",
+        };
+        this.state!.turnEndsAt = Date.now() + TURN_DURATION_MS;
+        await this.ctx.storage.setAlarm(this.state!.turnEndsAt);
+        break;
+      }
+
+      case "HINT_RUSH_HINT": {
+        const round = this.state!.roundData;
+        const clueGiverId = this.state!.turnOrder[this.state!.currentTurnIndex];
+        const hint = String(msg.payload?.hint ?? "").trim().slice(0, 100);
+        const hints = Array.isArray(round.hints)
+          ? round.hints.filter((value): value is string => typeof value === "string")
+          : [];
+        if (
+          this.state!.gameType !== "hint-rush" ||
+          clueGiverId !== meta.playerId ||
+          typeof round.word !== "string" ||
+          round.winnerName ||
+          !hint ||
+          hints.length >= 12 ||
+          (this.state!.turnEndsAt !== undefined &&
+            this.state!.turnEndsAt <= Date.now())
+        ) {
+          return;
+        }
+        this.state!.roundData = { ...round, hints: [...hints, hint] };
+        break;
+      }
+
+      case "GUESS_WORD": {
+        const round = this.state!.roundData;
+        const clueGiverId = this.state!.turnOrder[this.state!.currentTurnIndex];
+        const guess = String(msg.payload?.guess ?? "").trim().slice(0, 100);
+        if (
+          this.state!.gameType !== "hint-rush" ||
+          !guess ||
+          clueGiverId === meta.playerId ||
+          typeof round.word !== "string" ||
+          round.winnerName ||
+          (this.state!.turnEndsAt !== undefined &&
+            this.state!.turnEndsAt <= Date.now())
+        ) {
+          return;
+        }
+        if (matchesAnswer(guess, round.word)) {
+          const clueGiver = this.state!.players[clueGiverId];
+          addScore(player, 20);
+          if (clueGiver) addScore(clueGiver, 10);
+          this.state!.roundData = {
+            ...round,
+            winnerId: player.id,
+            winnerName: player.name,
+          };
+          this.state!.turnEndsAt = undefined;
+          await this.ctx.storage.deleteAlarm();
+        } else {
+          this.state!.roundData = {
+            ...round,
+            latestGuess: guess,
+            guessBy: player.name,
+          };
+        }
+        break;
+      }
+
+      case "COMPLETE_TOD": {
+        const round = this.state!.roundData;
+        const activePlayerId =
+          this.state!.turnOrder[this.state!.currentTurnIndex];
+        if (
+          (this.state!.gameType !== "truth-or-dare" &&
+            this.state!.gameType !== "spicy-truth-or-dare") ||
+          (!player.isHost && activePlayerId !== meta.playerId) ||
+          typeof round.prompt !== "string"
+        ) {
+          return;
+        }
+        if (msg.payload?.completed === true) {
+          const activePlayer = this.state!.players[activePlayerId];
+          if (activePlayer) addScore(activePlayer, 10);
+        }
+        const total = this.state!.turnOrder.length;
+        if (total > 0) {
+          this.state!.currentTurnIndex =
+            (this.state!.currentTurnIndex + 1) % total;
+        }
+        this.state!.roundData = {
+          deckId: round.deckId,
+          usedPromptIds: round.usedPromptIds || {},
+          customCards: round.customCards || [],
+        };
+        this.state!.turnEndsAt = Date.now() + TURN_DURATION_MS;
+        await this.ctx.storage.setAlarm(this.state!.turnEndsAt);
+        break;
+      }
+
       case "SET_ROUND_DATA": {
         const patch = msg.payload?.roundData as Record<string, unknown> | undefined;
-        if (patch) {
+        if (
+          patch &&
+          this.state!.gameType !== "couples-sync" &&
+          this.state!.gameType !== "hint-rush"
+        ) {
           if (
             this.state!.gameType === "charades" &&
             "cardId" in patch &&
@@ -384,9 +599,9 @@ export class GameRoom extends DurableObject<Env> {
             : {}),
         };
         if (isCorrect) {
-          player.score += 20;
+          addScore(player, 20);
           const actor = this.state!.players[actorId];
-          if (actor) actor.score += 10;
+          if (actor) addScore(actor, 10);
           this.state!.turnEndsAt = undefined;
           await this.ctx.storage.deleteAlarm();
         }
@@ -404,7 +619,7 @@ export class GameRoom extends DurableObject<Env> {
         ) {
           return;
         }
-        player.score += 10;
+        addScore(player, 10);
         this.state!.roundData = {
           ...round,
           solved: true,
@@ -416,18 +631,48 @@ export class GameRoom extends DurableObject<Env> {
       }
 
       case "SUBMIT_ANSWER": {
-        const answer = String(msg.payload?.answer ?? "").slice(0, 140);
+        if (
+          this.state!.gameType !== "couples-sync" ||
+          this.state!.roundData.revealed === true ||
+          typeof this.state!.roundData.prompt !== "string"
+        ) {
+          return;
+        }
+        const answer = String(msg.payload?.answer ?? "").trim().slice(0, 100);
+        if (!answer) return;
         const existing =
           (this.state!.roundData.answers as Record<string, string>) || {};
+        if (meta.playerId in existing) return;
+        const answers = { ...existing, [meta.playerId]: answer };
         this.state!.roundData = {
           ...this.state!.roundData,
-          answers: { ...existing, [meta.playerId]: answer },
+          answers,
+          answeredPlayerIds: Object.keys(answers),
         };
         break;
       }
 
       case "NEXT_TURN": {
         if (this.state!.roundData.finished) return;
+        if (this.state!.gameType === "couples-sync") return;
+        if (
+          this.state!.gameType === "hint-rush" &&
+          (!this.state!.roundData.winnerName ||
+            (!player.isHost &&
+              this.state!.turnOrder[this.state!.currentTurnIndex] !==
+                meta.playerId))
+        ) {
+          return;
+        }
+        if (
+          this.state!.gameType === "charades" &&
+          ((this.state!.roundData.solved !== true &&
+            this.state!.roundData.timeUp !== true) ||
+            (!player.isHost &&
+              this.state!.roundData.actorId !== meta.playerId))
+        ) {
+          return;
+        }
         const total = this.state!.turnOrder.length;
         if (total > 0) {
           this.state!.currentTurnIndex =
@@ -440,7 +685,9 @@ export class GameRoom extends DurableObject<Env> {
             await this.ctx.storage.setAlarm(this.state!.turnEndsAt);
           }
         }
-        if (msg.payload?.roundData) {
+        if (this.state!.gameType === "hint-rush") {
+          this.state!.roundData = {};
+        } else if (msg.payload?.roundData) {
           const nextRoundData = {
             ...(msg.payload.roundData as Record<string, unknown>),
           };
@@ -478,21 +725,6 @@ export class GameRoom extends DurableObject<Env> {
         this.state!.matchRecorded = false;
         this.state!.turnEndsAt = Date.now() + TURN_DURATION_MS;
         await this.ctx.storage.setAlarm(this.state!.turnEndsAt);
-        break;
-      }
-
-      case "ADD_SCORE": {
-        const targetId = (msg.payload?.playerId as string) || meta.playerId;
-        const points = Number(msg.payload?.points || 0);
-        if (
-          this.state!.players[targetId] &&
-          (targetId === meta.playerId || player.isHost) &&
-          Number.isSafeInteger(points) &&
-          points >= 0 &&
-          points <= 20
-        ) {
-          this.state!.players[targetId].score += points;
-        }
         break;
       }
 
@@ -597,6 +829,9 @@ export class GameRoom extends DurableObject<Env> {
     if (total > 0) {
       this.state!.currentTurnIndex =
         (this.state!.currentTurnIndex + 1) % total;
+      if (this.state!.gameType === "hint-rush") {
+        this.state!.roundData = {};
+      }
       this.state!.turnEndsAt = Date.now() + TURN_DURATION_MS;
       await this.ctx.storage.setAlarm(this.state!.turnEndsAt);
     } else {
@@ -713,6 +948,27 @@ export class GameRoom extends DurableObject<Env> {
           delete state.roundData.visualType;
           delete state.roundData.altWords;
           delete state.roundData.difficulty;
+        }
+        if (
+          state.gameType === "couples-sync" &&
+          state.roundData.revealed !== true
+        ) {
+          const answers =
+            (state.roundData.answers as Record<string, string>) || {};
+          const playerId = attachment?.playerId;
+          state.roundData.answeredPlayerIds = Object.keys(answers);
+          state.roundData.answers =
+            playerId && playerId in answers
+              ? { [playerId]: answers[playerId] }
+              : {};
+        }
+        if (
+          state.gameType === "hint-rush" &&
+          !state.roundData.winnerName &&
+          attachment?.playerId !==
+            state.turnOrder[state.currentTurnIndex]
+        ) {
+          delete state.roundData.word;
         }
         socket.send(JSON.stringify({ type: "STATE_SYNC", state }));
       } catch {

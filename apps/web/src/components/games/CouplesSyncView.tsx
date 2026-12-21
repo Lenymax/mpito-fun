@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { COUPLES_PROMPTS, pickRandom } from "@/lib/prompts";
 import { Heart, Eye, RefreshCw } from "lucide-react";
 
 interface Player {
@@ -28,18 +27,15 @@ export function CouplesSyncView({
   const prompt = roundData.prompt as string | undefined;
   const revealed = Boolean(roundData.revealed);
   const answers = (roundData.answers as Record<string, string>) || {};
+  const answeredPlayerIds = Array.isArray(roundData.answeredPlayerIds)
+    ? (roundData.answeredPlayerIds as string[])
+    : Object.keys(answers);
   const myAnswer = answers[myId];
-  const answeredCount = Object.keys(answers).length;
+  const answeredCount = answeredPlayerIds.length;
 
   const startRound = () => {
     setDraft("");
-    onAction("SET_ROUND_DATA", {
-      roundData: {
-        prompt: pickRandom(COUPLES_PROMPTS),
-        answers: {},
-        revealed: false,
-      },
-    });
+    onAction("COUPLES_START");
   };
 
   const submit = (e: React.FormEvent) => {
@@ -50,14 +46,7 @@ export function CouplesSyncView({
   };
 
   const reveal = () => {
-    onAction("SET_ROUND_DATA", { roundData: { revealed: true } });
-    // Award bonus points if answers match (case-insensitive)
-    const vals = Object.values(answers).map((a) => a.toLowerCase().trim());
-    if (vals.length >= 2 && new Set(vals).size === 1) {
-      for (const p of players) {
-        onAction("ADD_SCORE", { playerId: p.id, points: 15 });
-      }
-    }
+    onAction("COUPLES_REVEAL");
   };
 
   return (

@@ -12,6 +12,16 @@ import {
 } from "@/components/AvatarPicker";
 import { AccountAccess } from "@/components/AccountAccess";
 import { DailyWheelModal } from "@/components/DailyWheelModal";
+import { SoundEffectsToggle } from "@/components/SoundEffects";
+
+const QUICK_GAMES = [
+  { id: "truth-or-dare", label: "Truth or Dare", emoji: "🎲" },
+  { id: "spicy-truth-or-dare", label: "Truth or Dare · 18+", emoji: "🔥" },
+  { id: "luna-basic", label: "Luna Basic", emoji: "🌙" },
+  { id: "hint-rush", label: "Hint Rush", emoji: "💡" },
+  { id: "couples-sync", label: "Couples Sync", emoji: "💞" },
+  { id: "charades", label: "Image Charades", emoji: "🎭" },
+];
 
 function generateRoomCode() {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -32,8 +42,8 @@ export default function HomePage() {
     setAccent(getSavedAccent());
   }, []);
 
-  const roomUrl = (code: string, playerName: string) =>
-    `/room?code=${encodeURIComponent(code)}&name=${encodeURIComponent(playerName)}&avatar=${encodeURIComponent(avatar)}`;
+  const roomUrl = (code: string, playerName: string, game?: string) =>
+    `/room?code=${encodeURIComponent(code)}&name=${encodeURIComponent(playerName)}&avatar=${encodeURIComponent(avatar)}${game ? `&game=${encodeURIComponent(game)}` : ""}`;
 
   const handleCreateRoom = () => {
     router.push(roomUrl(generateRoomCode(), name.trim() || "Host"));
@@ -60,12 +70,15 @@ export default function HomePage() {
             </p>
           </div>
         </div>
-        <AvatarPicker
-          avatar={avatar}
-          accent={accent}
-          onAvatarChange={setAvatar}
-          onAccentChange={setAccent}
-        />
+        <div className="flex items-center gap-2">
+          <SoundEffectsToggle />
+          <AvatarPicker
+            avatar={avatar}
+            accent={accent}
+            onAvatarChange={setAvatar}
+            onAccentChange={setAccent}
+          />
+        </div>
       </header>
 
       <section className="toy-card mb-4 bg-sky-200 p-5 text-center">
@@ -140,6 +153,29 @@ export default function HomePage() {
         </form>
       </section>
 
+      <section className="toy-card mt-4 bg-violet-100 p-4">
+        <h2 className="mb-3 text-center text-sm font-black text-indigo-950">
+          Jump into a game
+        </h2>
+        <div className="grid grid-cols-2 gap-2">
+          {QUICK_GAMES.map((game) => (
+            <button
+              key={game.id}
+              type="button"
+              onClick={() =>
+                router.push(
+                  roomUrl(generateRoomCode(), name.trim() || "Host", game.id),
+                )
+              }
+              className="btn-toy flex min-h-11 items-center gap-2 bg-white px-3 py-2 text-left text-xs"
+            >
+              <span aria-hidden="true">{game.emoji}</span>
+              <span>{game.label}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+
       <div className="mt-5 grid grid-cols-3 gap-2">
         <DailyWheelModal />
         <AccountAccess />
@@ -150,6 +186,14 @@ export default function HomePage() {
           <Trophy className="h-4 w-4" /> Scores
         </Link>
       </div>
+      <footer className="mt-5 flex items-center justify-center gap-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-xs font-bold text-indigo-800">
+        <Link href="/privacy" className="underline underline-offset-2">
+          Privacy
+        </Link>
+        <Link href="/terms" className="underline underline-offset-2">
+          Terms
+        </Link>
+      </footer>
     </main>
   );
 }

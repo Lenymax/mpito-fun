@@ -7,6 +7,28 @@ body {
   color: #21164a;
   font-family: system-ui, -apple-system, sans-serif;
   min-height: 100vh;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+button,
+input,
+select,
+textarea {
+  min-height: 44px;
+}
+
+button {
+  min-width: 44px;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+a:focus-visible {
+  outline: 3px solid #21164a;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 6px #facc15;
 }
 
 @layer components {
@@ -15,7 +37,7 @@ body {
   }
 
   .btn-toy {
-    @apply rounded-2xl border-4 border-indigo-900 font-extrabold text-indigo-950 shadow-[0_6px_0_#21164a] transition-transform;
+    @apply min-h-11 min-w-11 rounded-2xl border-4 border-indigo-900 font-extrabold text-indigo-950 shadow-[0_6px_0_#21164a] transition-transform;
   }
 
   .btn-toy:hover:not(:disabled) {
@@ -33,7 +55,7 @@ body {
   }
 
   .toy-input {
-    @apply rounded-2xl border-4 border-indigo-900 bg-white px-4 py-3 font-bold text-indigo-950 outline-none placeholder:text-indigo-300 focus:ring-4 focus:ring-amber-300;
+    @apply min-h-11 rounded-2xl border-4 border-indigo-900 bg-white px-4 py-3 font-bold text-indigo-950 outline-none placeholder:text-indigo-600 focus-visible:ring-4 focus-visible:ring-amber-400;
   }
 }
 
@@ -119,5 +141,16 @@ html[data-accent="ocean"] body {
 @keyframes wheel-spin {
   to {
     transform: rotate(var(--wheel-stop));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }

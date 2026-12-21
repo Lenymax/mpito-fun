@@ -11,10 +11,19 @@ const COOLDOWN_MS = 24 * 60 * 60 * 1000;
 function getSpinUrl() {
   const configuredUrl = process.env.NEXT_PUBLIC_REALTIME_URL;
   if (configuredUrl) return new URL("/api/spin", configuredUrl).toString();
-  if (typeof window !== "undefined" && window.location.hostname.endsWith(".app.github.dev")) {
-    return `https://${window.location.hostname.replace("-3000.", "-8787.")}/api/spin`;
+  if (typeof window !== "undefined") {
+    const { hostname, protocol } = window.location;
+    if (hostname.endsWith(".app.github.dev")) {
+      return `https://${hostname.replace("-3000.", "-8787.")}/api/spin`;
+    }
+    if (
+      (hostname === "localhost" || hostname === "127.0.0.1") &&
+      protocol === "http:"
+    ) {
+      return "http://localhost:8787/api/spin";
+    }
   }
-  return "http://localhost:8787/api/spin";
+  throw new Error("The daily wheel is not configured for this site.");
 }
 
 export function DailyWheelModal() {

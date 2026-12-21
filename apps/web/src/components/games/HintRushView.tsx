@@ -1,14 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { HINT_WORDS, pickRandom } from "@/lib/prompts";
 import { Lightbulb, Send, Trophy, ArrowRight } from "lucide-react";
 
 interface Props {
   activePlayerName: string;
   isClueGiver: boolean;
   isHost: boolean;
-  myId: string;
   roundData: Record<string, unknown>;
   onAction: (type: string, payload?: Record<string, unknown>) => void;
 }
@@ -17,7 +15,6 @@ export function HintRushView({
   activePlayerName,
   isClueGiver,
   isHost,
-  myId,
   roundData,
   onAction,
 }: Props) {
@@ -28,46 +25,27 @@ export function HintRushView({
   const winnerName = roundData.winnerName as string | undefined;
 
   const startRound = () => {
-    const pick = pickRandom(HINT_WORDS);
-    onAction("SET_ROUND_DATA", {
-      roundData: {
-        word: pick.word,
-        category: pick.category,
-        hints: [],
-        winnerName: "",
-      },
-    });
+    onAction("HINT_RUSH_START");
   };
 
   const sendHint = (e: React.FormEvent) => {
     e.preventDefault();
     const text = input.trim();
     if (!text) return;
-    onAction("SET_ROUND_DATA", { roundData: { hints: [...hints, text] } });
+    onAction("HINT_RUSH_HINT", { hint: text });
     setInput("");
   };
 
   const submitGuess = (e: React.FormEvent) => {
     e.preventDefault();
-    const guess = input.trim().toUpperCase();
+    const guess = input.trim();
     if (!guess || !secretWord) return;
-    if (guess === secretWord.toUpperCase()) {
-      onAction("ADD_SCORE", { playerId: myId, points: 20 });
-      onAction("SET_ROUND_DATA", { roundData: { winnerName: "Someone" } });
-    }
+    onAction("GUESS_WORD", { guess });
     setInput("");
   };
 
   const nextRound = () => {
-    const pick = pickRandom(HINT_WORDS);
-    onAction("NEXT_TURN", {
-      roundData: {
-        word: pick.word,
-        category: pick.category,
-        hints: [],
-        winnerName: "",
-      },
-    });
+    onAction("NEXT_TURN");
   };
 
   return (
@@ -111,7 +89,7 @@ export function HintRushView({
               Hints ({hints.length})
             </p>
             {hints.length === 0 ? (
-              <p className="text-xs font-semibold text-indigo-400">No hints yet...</p>
+              <p className="text-xs font-semibold text-indigo-700">No hints yet...</p>
             ) : (
               <div className="flex flex-wrap gap-1.5">
                 {hints.map((h, i) => (
@@ -129,7 +107,7 @@ export function HintRushView({
           {winnerName ? (
             <div className="rounded-2xl border-4 border-indigo-900 bg-emerald-100 p-3 text-center text-sm font-bold text-emerald-900">
               <Trophy className="mx-auto mb-1 h-5 w-5" />
-              Word guessed! (+20 pts awarded)
+              {winnerName} guessed it! +20 points to the guesser and +10 to the clue giver.
               {(isHost || isClueGiver) && (
                 <button
                   onClick={nextRound}
