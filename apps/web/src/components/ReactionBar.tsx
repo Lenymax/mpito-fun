@@ -1,6 +1,18 @@
 "use client";
 
+import type { CSSProperties } from "react";
+
 const REACTION_EMOJIS = ["😂", "🔥", "👏", "😱", "💀", "🎉"];
+const BURST_PARTICLES = [
+  [-42, -34],
+  [-18, -43],
+  [18, -43],
+  [42, -32],
+  [46, 16],
+  [20, 42],
+  [-20, 42],
+  [-46, 16],
+] as const;
 
 export interface ReactionEvent {
   id: string;
@@ -11,27 +23,50 @@ export interface ReactionEvent {
 
 interface Props {
   events: ReactionEvent[];
-  onReact: (emoji: string) => void;
+  onReact: (emoji: string, id: string) => void;
+  onEventComplete: (id: string) => void;
 }
 
-export function ReactionBar({ events, onReact }: Props) {
+export function ReactionBar({ events, onReact, onEventComplete }: Props) {
   return (
     <>
-      <div className="pointer-events-none fixed inset-x-0 bottom-20 z-30 h-[70vh] overflow-hidden">
+      <div className="pointer-events-none fixed inset-0 z-[60] overflow-hidden">
         {events.map((event) => {
-          const position = [...event.id].reduce(
-            (total, character) => total + character.charCodeAt(0),
-            0
-          );
           return (
             <div
               key={event.id}
-              className="absolute bottom-0 flex animate-[float-up_2.6s_ease-out_forwards] flex-col items-center"
-              style={{ left: `${12 + (position % 76)}%` }}
+              className="absolute inset-0 grid place-items-center"
+              aria-hidden="true"
             >
-              <span className="text-5xl drop-shadow-md">{event.emoji}</span>
-              <span className="rounded-full border-2 border-indigo-900 bg-white px-2 py-0.5 text-[10px] font-black text-indigo-950">
-                {event.playerName}
+              <div
+                className="absolute inset-0 bg-[radial-gradient(circle,rgba(255,255,255,0.5),transparent_65%)]"
+                style={{ animation: "reaction-flash 1.3s ease-out forwards" }}
+              />
+              {BURST_PARTICLES.map(([x, y], index) => (
+                <span
+                  key={`${event.id}-${index}`}
+                  className="absolute left-1/2 top-1/2 select-none text-[clamp(3rem,12vw,8rem)] drop-shadow-lg"
+                  style={
+                    {
+                      "--burst-x": `${x}vw`,
+                      "--burst-y": `${y}vh`,
+                      animation: "reaction-particle 1.25s cubic-bezier(0.16, 1, 0.3, 1) forwards",
+                      animationDelay: `${index * 24}ms`,
+                    } as CSSProperties
+                  }
+                >
+                  {event.emoji}
+                </span>
+              ))}
+              <span
+                className="select-none text-[clamp(8rem,36vw,22rem)] drop-shadow-[0_12px_24px_rgba(33,22,74,0.35)]"
+                style={{ animation: "reaction-pop 1.3s cubic-bezier(0.16, 1, 0.3, 1) forwards" }}
+                onAnimationEnd={() => onEventComplete(event.id)}
+              >
+                {event.emoji}
+              </span>
+              <span className="sr-only">
+                {event.playerName} reacted with {event.emoji}
               </span>
             </div>
           );
@@ -45,7 +80,7 @@ export function ReactionBar({ events, onReact }: Props) {
           <button
             key={emoji}
             type="button"
-            onClick={() => onReact(emoji)}
+            onClick={() => onReact(emoji, crypto.randomUUID())}
             aria-label={`Send ${emoji} reaction`}
             className="btn-toy flex h-12 w-12 items-center justify-center bg-white text-2xl"
           >

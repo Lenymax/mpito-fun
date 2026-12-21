@@ -196,7 +196,9 @@ function RoomClient() {
             setRoomState(data.state);
           } else if (data.type === "REACTION_EVENT") {
             setReactionEvents((events) =>
-              [...events, data as ReactionEvent].slice(-24)
+              events.some((reaction) => reaction.id === data.id)
+                ? events
+                : [...events, data as ReactionEvent].slice(-24)
             );
           }
         } catch {
@@ -243,6 +245,17 @@ function RoomClient() {
   const activePlayerName =
     roomState?.players[activePlayerId]?.name || "Player";
   const roundData = roomState?.roundData || {};
+
+  const sendReaction = (emoji: string, id: string) => {
+    const reaction: ReactionEvent = {
+      id,
+      playerId,
+      playerName: me?.name || playerName,
+      emoji,
+    };
+    setReactionEvents((events) => [...events, reaction].slice(-24));
+    sendAction("REACTION", { emoji, id });
+  };
 
   return (
     <main className="mx-auto max-w-md px-5 pb-28 pt-8">
@@ -454,7 +467,12 @@ function RoomClient() {
       </div>
       <ReactionBar
         events={reactionEvents}
-        onReact={(emoji) => sendAction("REACTION", { emoji })}
+        onReact={sendReaction}
+        onEventComplete={(id) =>
+          setReactionEvents((events) =>
+            events.filter((reaction) => reaction.id !== id)
+          )
+        }
       />
     </main>
   );

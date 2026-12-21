@@ -292,12 +292,20 @@ export class GameRoom extends DurableObject<Env> {
       case "REACTION": {
         const emoji = msg.payload?.emoji;
         if (typeof emoji !== "string" || !REACTIONS.includes(emoji)) return;
+        const requestedId = msg.payload?.id;
+        const id =
+          typeof requestedId === "string" &&
+          /^[\da-f]{8}-[\da-f]{4}-[1-8][\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(
+            requestedId
+          )
+            ? requestedId
+            : crypto.randomUUID();
         const event = JSON.stringify({
           type: "REACTION_EVENT",
           playerId: meta.playerId,
           playerName: player.name,
           emoji,
-          id: crypto.randomUUID(),
+          id,
         });
         for (const socket of this.ctx.getWebSockets()) {
           try {
