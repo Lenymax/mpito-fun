@@ -147,15 +147,15 @@ export function TruthOrDareView({
             18+ Age & Consent Gate
           </h2>
           <p className="text-sm font-bold text-indigo-900">
-            This deck is for adults only. Prompts are playful and consensual;
-            anyone may pass at any time, without explanation.
+            Everyone playing must be 18 or older. Prompts are playful and
+            consensual; anyone may pass at any time, without explanation.
           </p>
           <button
             type="button"
             onClick={confirmAge}
             className="btn-toy w-full bg-rose-300 py-3.5 text-sm"
           >
-            I am 18+ and agree to keep it consensual
+            I confirm everyone is 18+ and agrees to play
           </button>
           <button
             type="button"

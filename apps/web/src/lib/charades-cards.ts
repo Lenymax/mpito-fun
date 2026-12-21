@@ -113,3 +113,41 @@ export const CHARADES_CARDS: CharadesCard[] = [
   card("east-ugali", "Making ugali", "Kenyan/East African Vibes", "medium", { kind: "emoji-scene", art: "🍲🥄🔥" }),
   card("east-lake", "Watching the sunset by a lake", "Kenyan/East African Vibes", "easy", { kind: "emoji-scene", art: "🌅🛶🦛" }),
 ];
+
+export function matchesCharadesGuess(guess: string, acceptedAnswers: string[]) {
+  const normalize = (value: string) =>
+    value.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const left = normalize(guess);
+
+  return acceptedAnswers.some((answer) => {
+    const right = normalize(answer);
+    if (!left || !right) return false;
+    if (left === right) return true;
+    if (
+      Math.abs(left.length - right.length) > 1 ||
+      Math.min(left.length, right.length) < 5
+    ) {
+      return false;
+    }
+
+    let leftIndex = 0;
+    let rightIndex = 0;
+    let differences = 0;
+    while (leftIndex < left.length && rightIndex < right.length) {
+      if (left[leftIndex] === right[rightIndex]) {
+        leftIndex += 1;
+        rightIndex += 1;
+        continue;
+      }
+      differences += 1;
+      if (differences > 1) return false;
+      if (left.length > right.length) leftIndex += 1;
+      else if (right.length > left.length) rightIndex += 1;
+      else {
+        leftIndex += 1;
+        rightIndex += 1;
+      }
+    }
+    return differences + (left.length - leftIndex) + (right.length - rightIndex) <= 1;
+  });
+}

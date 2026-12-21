@@ -14,7 +14,7 @@ interface Props {
   onAction: (type: string, payload?: Record<string, unknown>) => void;
 }
 
-function CharadesArt({ visual }: { visual: CharadesVisual }) {
+export function CharadesArt({ visual }: { visual: CharadesVisual }) {
   if (visual.kind === "emoji-scene") {
     return (
       <div className="flex min-h-40 items-center justify-center gap-2 text-6xl" aria-hidden="true">
