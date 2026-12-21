@@ -13,6 +13,10 @@ Run the Supabase schema that creates `profiles`, `game_matches`,
 and [`supabase/migrations/202612180001_add_luna_and_spicy_game_types.sql`](./supabase/migrations/202612180001_add_luna_and_spicy_game_types.sql)
 in the Supabase SQL Editor. These migrations add and update the service-only
 RPC used by the Worker to save a completed match and update profile totals.
+Daily account spins also require the existing service-only
+`adjust_coins(p_user_id uuid, p_amount integer)` RPC. The Worker verifies the
+Supabase access token, awards a server-selected reward, and enforces a 24-hour
+per-user cooldown in a Durable Object; guest spins are limited in the browser.
 
 Luna Basic and the age-confirmed Spicy 18+ prompt set are available in preview.
 Payment checkout and server-side paid-entitlement enforcement are not

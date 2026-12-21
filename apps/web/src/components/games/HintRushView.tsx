@@ -71,25 +71,25 @@ export function HintRushView({
   };
 
   return (
-    <div className="space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5">
+    <div className="toy-card space-y-4 bg-white p-5">
       <div className="flex items-center justify-between">
-        <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-amber-400">
+        <span className="inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-wider text-amber-700">
           <Lightbulb className="h-4 w-4" /> Hint Rush
         </span>
-        <span className="text-xs text-zinc-400">
-          Clue Giver: <strong className="text-white">{activePlayerName}</strong>
+        <span className="text-xs font-bold text-indigo-700">
+          Clue Giver: <strong className="text-indigo-950">{activePlayerName}</strong>
         </span>
       </div>
 
       {!secretWord ? (
         <div className="py-5 text-center">
-          <p className="mb-3 text-sm text-zinc-300">
+          <p className="mb-3 text-sm font-semibold text-indigo-800">
             One player gives hints without saying the word. First correct guess wins +20 pts!
           </p>
           {(isHost || isClueGiver) && (
             <button
               onClick={startRound}
-              className="rounded-xl bg-amber-500 px-5 py-3 text-sm font-bold text-zinc-950 hover:bg-amber-400"
+              className="btn-toy bg-amber-300 px-5 py-3 text-sm"
             >
               Start Hint Rush Round
             </button>
@@ -97,27 +97,27 @@ export function HintRushView({
         </div>
       ) : (
         <>
-          <div className="rounded-xl border border-zinc-700 bg-zinc-950 p-4 text-center">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+          <div className="rounded-2xl border-4 border-indigo-900 bg-amber-50 p-4 text-center shadow-[0_4px_0_#21164a]">
+            <span className="text-[10px] font-black uppercase tracking-wider text-indigo-600">
               Category: {category}
             </span>
-            <p className="mt-1 text-xl font-black tracking-widest text-amber-300">
+            <p className="mt-1 text-xl font-black tracking-widest text-amber-700">
               {isClueGiver || winnerName ? secretWord : "• • • • •"}
             </p>
           </div>
 
           <div className="space-y-1.5">
-            <p className="text-[11px] font-semibold uppercase text-zinc-500">
+            <p className="text-[11px] font-black uppercase text-indigo-600">
               Hints ({hints.length})
             </p>
             {hints.length === 0 ? (
-              <p className="text-xs text-zinc-500">No hints yet...</p>
+              <p className="text-xs font-semibold text-indigo-400">No hints yet...</p>
             ) : (
               <div className="flex flex-wrap gap-1.5">
                 {hints.map((h, i) => (
                   <span
                     key={i}
-                    className="rounded-lg bg-zinc-800 px-2.5 py-1 text-xs text-zinc-200"
+                    className="rounded-xl border-2 border-indigo-900 bg-sky-100 px-2.5 py-1 text-xs font-bold text-indigo-950"
                   >
                     {h}
                   </span>
@@ -127,13 +127,13 @@ export function HintRushView({
           </div>
 
           {winnerName ? (
-            <div className="rounded-xl bg-emerald-500/15 p-3 text-center text-sm font-semibold text-emerald-300">
+            <div className="rounded-2xl border-4 border-indigo-900 bg-emerald-100 p-3 text-center text-sm font-bold text-emerald-900">
               <Trophy className="mx-auto mb-1 h-5 w-5" />
               Word guessed! (+20 pts awarded)
               {(isHost || isClueGiver) && (
                 <button
                   onClick={nextRound}
-                  className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl bg-amber-500 py-2.5 text-xs font-bold text-zinc-950"
+                  className="btn-toy mt-3 flex w-full items-center justify-center gap-1.5 bg-amber-300 py-2.5 text-xs"
                 >
                   Next Round <ArrowRight className="h-4 w-4" />
                 </button>
@@ -151,11 +151,11 @@ export function HintRushView({
                 }
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                className="flex-1 rounded-xl border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-sm outline-none focus:border-amber-500"
+                className="toy-input min-w-0 flex-1 px-3.5 py-2.5 text-sm"
               />
               <button
                 type="submit"
-                className="flex items-center gap-1 rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-bold text-zinc-950 hover:bg-amber-400"
+                className="btn-toy flex items-center gap-1 bg-amber-300 px-4 py-2.5 text-sm"
               >
                 <Send className="h-4 w-4" />
                 {isClueGiver ? "Hint" : "Guess"}

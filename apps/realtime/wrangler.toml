@@ -8,9 +8,14 @@ NEXT_PUBLIC_SUPABASE_URL = "https://hpafvrliqpfbhirgscae.supabase.co"
 
 [durable_objects]
 bindings = [
-  { name = "GAME_ROOM", class_name = "GameRoom" }
+  { name = "GAME_ROOM", class_name = "GameRoom" },
+  { name = "SPIN_REWARD", class_name = "SpinReward" }
 ]
 
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["GameRoom"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["SpinReward"]

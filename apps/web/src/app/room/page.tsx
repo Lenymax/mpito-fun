@@ -7,12 +7,17 @@ import { CouplesSyncView } from "@/components/games/CouplesSyncView";
 import { HintRushView } from "@/components/games/HintRushView";
 import { LunaBasicView } from "@/components/games/LunaBasicView";
 import { TruthOrDareView } from "@/components/games/TruthOrDareView";
+import { ReactionBar, type ReactionEvent } from "@/components/ReactionBar";
+import { TurnTimerBar } from "@/components/TurnTimerBar";
+import { getSavedAvatar } from "@/components/AvatarPicker";
 import { getSupabase, isSupabaseConfigured } from "@/lib/supabase";
 
 interface Player {
   id: string;
   name: string;
+  avatar: string;
   score: number;
+  streak: number;
   isHost: boolean;
 }
 
@@ -22,6 +27,7 @@ interface RoomState {
   players: Record<string, Player>;
   turnOrder: string[];
   currentTurnIndex: number;
+  turnEndsAt?: number;
   roundData: Record<string, unknown>;
   matchRecorded?: boolean;
 }
@@ -37,8 +43,13 @@ const GAMES = [
   { id: "dice", label: "Dice" },
 ];
 
-function buildWebSocketUrl(roomCode: string, name: string, playerId: string) {
-  const params = new URLSearchParams({ name, playerId });
+function buildWebSocketUrl(
+  roomCode: string,
+  name: string,
+  playerId: string,
+  avatar: string
+) {
+  const params = new URLSearchParams({ name, playerId, avatar });
   const envUrl = process.env.NEXT_PUBLIC_REALTIME_URL;
   if (envUrl) {
     const url = new URL(envUrl);
@@ -74,6 +85,7 @@ function RoomClient() {
   const searchParams = useSearchParams();
   const roomCode = (searchParams.get("code") || "MP42").toUpperCase();
   const playerName = searchParams.get("name") || "Guest";
+  const avatarParam = searchParams.get("avatar");
 
   const [roomState, setRoomState] = useState<RoomState | null>(null);
   const [playerId, setPlayerId] = useState("");
@@ -84,6 +96,7 @@ function RoomClient() {
   const [matchMessage, setMatchMessage] = useState<string | null>(null);
   const [matchError, setMatchError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [reactionEvents, setReactionEvents] = useState<ReactionEvent[]>([]);
   const wsRef = useRef<WebSocket | null>(null);
 
   useEffect(() => {
@@ -140,7 +153,11 @@ function RoomClient() {
 
       if (cancelled) return;
       setPlayerId(id);
-      ws = new WebSocket(buildWebSocketUrl(roomCode, playerName, id));
+      const selectedAvatar =
+        avatarParam || (typeof window !== "undefined" ? getSavedAvatar() : "🦁");
+      ws = new WebSocket(
+        buildWebSocketUrl(roomCode, playerName, id, selectedAvatar)
+      );
       wsRef.current = ws;
 
       ws.onopen = () => {
@@ -175,6 +192,10 @@ function RoomClient() {
             setMatchMessage("Match saved to your leaderboard profile.");
           } else if (data.type === "STATE_SYNC") {
             setRoomState(data.state);
+          } else if (data.type === "REACTION_EVENT") {
+            setReactionEvents((events) =>
+              [...events, data as ReactionEvent].slice(-24)
+            );
           }
         } catch {
           // Ignore malformed packets.
@@ -194,7 +215,7 @@ function RoomClient() {
       cancelled = true;
       ws?.close();
     };
-  }, [roomCode, playerName]);
+  }, [roomCode, playerName, avatarParam]);
 
   const sendAction = (type: string, payload?: Record<string, unknown>) => {
     if (type === "END_MATCH") {
@@ -222,24 +243,24 @@ function RoomClient() {
   const roundData = roomState?.roundData || {};
 
   return (
-    <main className="mx-auto max-w-md px-5 py-8">
-      <div className="mb-6 flex items-center justify-between rounded-2xl border border-zinc-800 bg-zinc-900 p-4">
+    <main className="mx-auto max-w-md px-5 pb-28 pt-8">
+      <div className="toy-card mb-6 flex items-center justify-between bg-violet-200 p-4">
         <div>
-          <span className="text-xs font-medium text-zinc-400">ROOM CODE</span>
-          <h1 className="text-2xl font-black tracking-widest text-violet-400">
+          <span className="text-xs font-black text-indigo-700">ROOM CODE</span>
+          <h1 className="text-2xl font-black tracking-widest text-indigo-950">
             {roomCode}
           </h1>
         </div>
         <button
           onClick={copyInviteLink}
-          className="flex items-center gap-1.5 rounded-xl bg-zinc-800 px-3.5 py-2 text-xs font-semibold hover:bg-zinc-700"
+          className="btn-toy flex items-center gap-1.5 bg-white px-3.5 py-2 text-xs"
         >
           {copied ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
           {copied ? "Copied!" : "Invite"}
         </button>
       </div>
 
-      <div className="mb-4 flex items-center justify-between text-xs text-zinc-400">
+      <div className="mb-4 flex items-center justify-between text-xs font-bold text-indigo-700">
         <span className="flex items-center gap-1.5">
           <Users className="h-3.5 w-3.5" />
           {playerList.length} Player{playerList.length === 1 ? "" : "s"}
@@ -247,10 +268,10 @@ function RoomClient() {
         <span
           className={
             status === "connected"
-              ? "text-emerald-400"
+              ? "text-emerald-700"
               : status === "error"
-                ? "text-rose-400"
-                : "text-amber-400"
+                ? "text-rose-700"
+                : "text-amber-700"
           }
         >
           ● {status}
@@ -258,17 +279,17 @@ function RoomClient() {
       </div>
 
       {connectionError && (
-        <p className="mb-4 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-300">
+        <p className="toy-card mb-4 bg-rose-200 p-3 text-xs font-bold text-rose-900">
           {connectionError}
         </p>
       )}
       {matchMessage && (
-        <p className="mb-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-300">
+        <p className="toy-card mb-4 bg-emerald-200 p-3 text-xs font-bold text-emerald-900">
           {matchMessage}
         </p>
       )}
       {matchError && (
-        <p className="mb-4 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-300">
+        <p className="toy-card mb-4 bg-rose-200 p-3 text-xs font-bold text-rose-900">
           {matchError}
         </p>
       )}
@@ -277,20 +298,42 @@ function RoomClient() {
         {playerList.map((p) => (
           <div
             key={p.id}
-            className="flex items-center justify-between rounded-xl border border-zinc-800 bg-zinc-900/60 px-4 py-3"
+            className="toy-card flex items-center justify-between bg-white px-4 py-3"
           >
-            <div className="flex items-center gap-2 font-medium">
-              {p.isHost && <Crown className="h-4 w-4 text-amber-400" />}
-              <span>
+            <div className="flex items-center gap-2 font-bold">
+              <span className="text-2xl" aria-hidden="true">{p.avatar || "🦁"}</span>
+              {p.isHost && <Crown className="h-4 w-4 text-amber-500" />}
+              <span className="text-indigo-950">
                 {p.name} {p.id === playerId && "(You)"}
               </span>
+              {p.streak >= 2 && (
+                <span className="rounded-full border-2 border-indigo-900 bg-amber-200 px-2 py-0.5 text-xs font-black">
+                  🔥 x{p.streak}
+                </span>
+              )}
             </div>
-            <span className="text-sm font-bold text-violet-300">
+            <span className="text-sm font-black text-violet-700">
               {p.score} pts
             </span>
           </div>
         ))}
       </div>
+
+      <TurnTimerBar turnEndsAt={roomState?.turnEndsAt} />
+
+      {roundData.finished === true && (
+        <section className="toy-card mb-5 bg-amber-200 p-5 text-center">
+          <p className="mb-3 text-2xl font-black">🏁 ROUND COMPLETE!</p>
+          <button
+            type="button"
+            disabled={!me?.isHost}
+            onClick={() => sendAction("REMATCH")}
+            className="btn-toy w-full bg-emerald-300 px-4 py-4 text-xl"
+          >
+            {me?.isHost ? "PLAY AGAIN" : "WAITING FOR HOST"}
+          </button>
+        </section>
+      )}
 
       {(roomState?.gameType === "truth-or-dare" ||
         roomState?.gameType === "spicy-truth-or-dare") && (
@@ -343,8 +386,8 @@ function RoomClient() {
         </div>
       )}
 
-      <div className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-4">
-        <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+      <div className="toy-card bg-white p-4">
+        <p className="mb-3 text-xs font-black uppercase tracking-wider text-indigo-700">
           {me?.isHost ? "Pick a Game to Start" : `Current Mode: ${roomState?.gameType || "lobby"}`}
         </p>
         <div className="grid grid-cols-2 gap-2.5">
@@ -355,28 +398,43 @@ function RoomClient() {
                 key={game.id}
                 disabled={!me?.isHost}
                 onClick={() => sendAction("SELECT_GAME", { gameType: game.id })}
-                className={`flex items-center justify-between rounded-xl border px-3 py-3 text-left text-xs font-semibold transition ${
+                className={`btn-toy flex items-center justify-between px-3 py-3 text-left text-xs ${
                   active
-                    ? "border-violet-500 bg-violet-600/20 text-white"
-                    : "border-zinc-800 bg-zinc-950 text-zinc-300 hover:border-zinc-700 disabled:opacity-50"
+                    ? "bg-violet-300"
+                    : "bg-amber-100 hover:bg-amber-200"
                 }`}
               >
                 <span>{game.label}</span>
-                {me?.isHost && <Play className="h-3.5 w-3.5 text-violet-400" />}
+                {me?.isHost && <Play className="h-3.5 w-3.5 text-indigo-700" />}
               </button>
             );
           })}
         </div>
         {me?.isHost && roomState && roomState.gameType !== "lobby" && (
-          <button
-            disabled={roomState.matchRecorded}
-            onClick={() => sendAction("END_MATCH")}
-            className="mt-4 w-full rounded-xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {roomState.matchRecorded ? "MATCH SAVED" : "FINISH & SAVE MATCH"}
-          </button>
+          <>
+            {roundData.finished !== true && (
+              <button
+                type="button"
+                onClick={() => sendAction("FINISH_ROUND")}
+                className="btn-toy mt-4 w-full bg-amber-300 px-4 py-3 text-sm"
+              >
+                FINISH ROUND
+              </button>
+            )}
+            <button
+              disabled={roomState.matchRecorded}
+              onClick={() => sendAction("END_MATCH")}
+              className="btn-toy mt-3 w-full bg-emerald-300 px-4 py-3 text-sm"
+            >
+              {roomState.matchRecorded ? "MATCH SAVED" : "FINISH & SAVE MATCH"}
+            </button>
+          </>
         )}
       </div>
+      <ReactionBar
+        events={reactionEvents}
+        onReact={(emoji) => sendAction("REACTION", { emoji })}
+      />
     </main>
   );
 }
@@ -385,7 +443,7 @@ export default function RoomPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center text-sm text-zinc-400">
+        <div className="flex min-h-screen items-center justify-center text-sm font-bold text-indigo-700">
           Loading Mpito Fun room...
         </div>
       }

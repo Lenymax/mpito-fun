@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import { AccentTheme } from "@/components/AvatarPicker";
 
 export const metadata: Metadata = {
   title: "Mpito Fun — Multiplayer Hangout & Party Games",
@@ -14,7 +15,10 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body className="min-h-screen antialiased">{children}</body>
+      <body className="min-h-screen antialiased">
+        <AccentTheme />
+        {children}
+      </body>
     </html>
   );
 }

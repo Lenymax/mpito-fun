@@ -61,25 +61,25 @@ export function CouplesSyncView({
   };
 
   return (
-    <div className="space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900/80 p-5">
+    <div className="toy-card space-y-4 bg-white p-5">
       <div className="flex items-center justify-between">
-        <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-pink-400">
+        <span className="inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-wider text-pink-700">
           <Heart className="h-4 w-4" /> Couples Sync
         </span>
-        <span className="text-xs text-zinc-400">
+        <span className="text-xs font-bold text-indigo-700">
           {answeredCount}/{players.length} locked in
         </span>
       </div>
 
       {!prompt ? (
         <div className="py-5 text-center">
-          <p className="mb-3 text-sm text-zinc-300">
+          <p className="mb-3 text-sm font-semibold text-indigo-800">
             Answer privately at the same time, then reveal to see if you match!
           </p>
           {isHost && (
             <button
               onClick={startRound}
-              className="rounded-xl bg-pink-600 px-5 py-3 text-sm font-bold text-white hover:bg-pink-500"
+              className="btn-toy bg-pink-300 px-5 py-3 text-sm"
             >
               Start First Question
             </button>
@@ -87,8 +87,8 @@ export function CouplesSyncView({
         </div>
       ) : (
         <>
-          <div className="rounded-xl border border-zinc-700 bg-zinc-950 p-4 text-center">
-            <p className="text-base font-semibold text-white">{prompt}</p>
+          <div className="rounded-2xl border-4 border-indigo-900 bg-pink-50 p-4 text-center shadow-[0_4px_0_#21164a]">
+            <p className="text-base font-bold text-indigo-950">{prompt}</p>
           </div>
 
           {!revealed && !myAnswer && (
@@ -99,11 +99,11 @@ export function CouplesSyncView({
                 placeholder="Type your secret answer..."
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
-                className="flex-1 rounded-xl border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-sm outline-none focus:border-pink-500"
+                className="toy-input min-w-0 flex-1 px-3.5 py-2.5 text-sm"
               />
               <button
                 type="submit"
-                className="rounded-xl bg-pink-600 px-4 py-2.5 text-sm font-bold text-white hover:bg-pink-500"
+                className="btn-toy bg-pink-300 px-4 py-2.5 text-sm"
               >
                 Lock
               </button>
@@ -111,7 +111,7 @@ export function CouplesSyncView({
           )}
 
           {!revealed && myAnswer && (
-            <p className="text-center text-xs text-emerald-400">
+            <p className="text-center text-xs font-bold text-emerald-700">
               Your answer is locked in! Waiting to reveal...
             </p>
           )}
@@ -121,10 +121,10 @@ export function CouplesSyncView({
               {players.map((p) => (
                 <div
                   key={p.id}
-                  className="flex items-center justify-between rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 text-sm"
+                  className="flex items-center justify-between rounded-2xl border-4 border-indigo-900 bg-amber-50 px-3.5 py-2.5 text-sm"
                 >
-                  <span className="text-zinc-400">{p.name}</span>
-                  <span className="font-semibold text-pink-300">
+                  <span className="font-bold text-indigo-700">{p.name}</span>
+                  <span className="font-bold text-pink-700">
                     {answers[p.id] || "—"}
                   </span>
                 </div>
@@ -137,14 +137,14 @@ export function CouplesSyncView({
               {!revealed ? (
                 <button
                   onClick={reveal}
-                  className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 py-3 text-xs font-bold text-white hover:bg-emerald-500"
+                  className="btn-toy flex flex-1 items-center justify-center gap-1.5 bg-emerald-300 py-3 text-xs"
                 >
                   <Eye className="h-4 w-4" /> Reveal Answers
                 </button>
               ) : (
                 <button
                   onClick={startRound}
-                  className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-pink-600 py-3 text-xs font-bold text-white hover:bg-pink-500"
+                  className="btn-toy flex flex-1 items-center justify-center gap-1.5 bg-pink-300 py-3 text-xs"
                 >
                   <RefreshCw className="h-4 w-4" /> Next Question
                 </button>

@@ -1,9 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Gamepad2, Users, Sparkles, Smartphone } from "lucide-react";
+import { Gamepad2, Users, Sparkles, Smartphone, Trophy } from "lucide-react";
+import {
+  AvatarPicker,
+  getSavedAccent,
+  getSavedAvatar,
+  type AccentId,
+} from "@/components/AvatarPicker";
+import { DailyWheelModal } from "@/components/DailyWheelModal";
 
 function generateRoomCode() {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -16,99 +23,130 @@ export default function HomePage() {
   const router = useRouter();
   const [name, setName] = useState("");
   const [joinCode, setJoinCode] = useState("");
+  const [avatar, setAvatar] = useState("🦁");
+  const [accent, setAccent] = useState<AccentId>("sunny");
+
+  useEffect(() => {
+    setAvatar(getSavedAvatar());
+    setAccent(getSavedAccent());
+  }, []);
+
+  const roomUrl = (code: string, playerName: string) =>
+    `/room?code=${encodeURIComponent(code)}&name=${encodeURIComponent(playerName)}&avatar=${encodeURIComponent(avatar)}`;
 
   const handleCreateRoom = () => {
-    const cleanName = name.trim() || "Host";
-    const code = generateRoomCode();
-    router.push(`/room?code=${code}&name=${encodeURIComponent(cleanName)}`);
+    router.push(roomUrl(generateRoomCode(), name.trim() || "Host"));
   };
 
-  const handleJoinRoom = (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleJoinRoom = (event: React.FormEvent) => {
+    event.preventDefault();
     const cleanCode = joinCode.trim().toUpperCase();
     if (cleanCode.length < 4) return;
-    const cleanName = name.trim() || "Guest";
-    router.push(
-      `/room?code=${cleanCode}&name=${encodeURIComponent(cleanName)}`
-    );
+    router.push(roomUrl(cleanCode, name.trim() || "Guest"));
   };
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-5 py-10">
-      <div className="mb-8 text-center">
-        <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-violet-600 shadow-lg shadow-violet-600/30">
-          <Gamepad2 className="h-8 w-8 text-white" />
+    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-5 py-8">
+      <header className="mb-6 flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <div className="flex h-14 w-14 items-center justify-center rounded-2xl border-4 border-indigo-900 bg-violet-300 text-indigo-950 shadow-[0_5px_0_#21164a]">
+            <Gamepad2 className="h-8 w-8" />
+          </div>
+          <div>
+            <h1 className="text-3xl font-black tracking-tight">Mpito Fun</h1>
+            <p className="text-xs font-bold text-indigo-700">
+              Big laughs. Tiny rules.
+            </p>
+          </div>
         </div>
-        <h1 className="text-3xl font-extrabold tracking-tight">Mpito Fun</h1>
-        <p className="mt-1 text-sm text-zinc-400">
-          Hangout games for friends, groups &amp; couples
-        </p>
-      </div>
+        <AvatarPicker
+          avatar={avatar}
+          accent={accent}
+          onAvatarChange={setAvatar}
+          onAccentChange={setAccent}
+        />
+      </header>
 
-      <section className="mb-4 rounded-2xl border border-violet-500/30 bg-violet-500/10 p-5 text-center">
-        <div className="mb-2 flex items-center justify-center gap-2 text-violet-300">
+      <section className="toy-card mb-4 bg-sky-200 p-5 text-center">
+        <div className="mb-2 flex items-center justify-center gap-2">
           <Smartphone className="h-5 w-5" />
-          <h2 className="font-bold">Everyone together, one phone</h2>
+          <h2 className="font-black">Everyone together, one phone</h2>
         </div>
-        <p className="mb-4 text-sm text-zinc-400">
+        <p className="mb-4 text-sm font-semibold text-indigo-800">
           Add everyone&apos;s names, then pass the phone around for rotating
-          turns. No account or extra phones needed.
+          turns.
         </p>
         <Link
           href="/party"
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 py-3.5 font-semibold text-white transition hover:bg-violet-500 active:scale-[0.99]"
+          className="btn-toy flex w-full items-center justify-center gap-2 bg-fuchsia-300 px-4 py-3.5"
         >
           <Sparkles className="h-4 w-4" />
           Play on One Phone
         </Link>
       </section>
 
-      <div className="space-y-5 rounded-2xl border border-zinc-800 bg-zinc-900/70 p-6">
+      <section className="toy-card space-y-4 bg-white p-5">
         <div>
-          <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-zinc-400">
-            Your Nickname
+          <label
+            htmlFor="nickname"
+            className="mb-1.5 block text-xs font-black uppercase tracking-wider"
+          >
+            Your nickname
           </label>
           <input
+            id="nickname"
             type="text"
             maxLength={20}
             placeholder="e.g. Alex"
             value={name}
-            onChange={(e) => setName(e.target.value)}
-            className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-4 py-3 text-sm outline-none focus:border-violet-500"
+            onChange={(event) => setName(event.target.value)}
+            className="toy-input w-full"
           />
         </div>
 
         <button
+          type="button"
           onClick={handleCreateRoom}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-zinc-800 px-4 py-3.5 font-semibold text-white transition hover:bg-zinc-700 active:scale-[0.99]"
+          className="btn-toy flex w-full items-center justify-center gap-2 bg-emerald-300 px-4 py-3.5"
         >
           <Sparkles className="h-4 w-4" />
           Create Online Room
         </button>
 
-        <div className="relative flex items-center py-1">
-          <div className="flex-grow border-t border-zinc-800" />
-          <span className="mx-3 text-xs text-zinc-500">OR JOIN FRIENDS</span>
-          <div className="flex-grow border-t border-zinc-800" />
+        <div className="flex items-center gap-3 py-1 text-[11px] font-black text-indigo-500">
+          <div className="h-1 flex-1 rounded-full bg-indigo-200" />
+          OR JOIN FRIENDS
+          <div className="h-1 flex-1 rounded-full bg-indigo-200" />
         </div>
 
         <form onSubmit={handleJoinRoom} className="flex gap-2">
           <input
             type="text"
             maxLength={8}
-            placeholder="Room code (e.g. MP42)"
+            aria-label="Room code"
+            placeholder="ROOM CODE"
             value={joinCode}
-            onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-            className="flex-1 rounded-xl border border-zinc-700 bg-zinc-950 px-4 py-3 text-sm uppercase tracking-widest outline-none focus:border-violet-500"
+            onChange={(event) => setJoinCode(event.target.value.toUpperCase())}
+            className="toy-input min-w-0 flex-1 uppercase tracking-widest"
           />
           <button
             type="submit"
-            className="flex items-center gap-1.5 rounded-xl bg-zinc-800 px-5 py-3 text-sm font-semibold text-white transition hover:bg-zinc-700"
+            className="btn-toy flex items-center gap-1.5 bg-amber-300 px-4"
           >
             <Users className="h-4 w-4" />
             Join
           </button>
         </form>
+      </section>
+
+      <div className="mt-5 flex items-center justify-between">
+        <DailyWheelModal />
+        <Link
+          href="/leaderboard"
+          className="btn-toy inline-flex items-center gap-2 bg-pink-200 px-4 py-3 text-sm"
+        >
+          <Trophy className="h-4 w-4" /> Scores
+        </Link>
       </div>
     </main>
   );

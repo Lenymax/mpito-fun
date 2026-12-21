@@ -2,6 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 
 export interface Env {
   GAME_ROOM: DurableObjectNamespace<GameRoom>;
+  SPIN_REWARD: DurableObjectNamespace<SpinReward>;
   SUPABASE_URL?: string;
   SUPABASE_SERVICE_ROLE_KEY?: string;
 }
@@ -10,7 +11,9 @@ interface Player {
   id: string;
   userId: string | null;
   name: string;
+  avatar: string;
   score: number;
+  streak: number;
   isHost: boolean;
 }
 
@@ -30,6 +33,7 @@ interface RoomState {
   players: Record<string, Player>;
   turnOrder: string[];
   currentTurnIndex: number;
+  turnEndsAt?: number;
   roundData: Record<string, unknown>;
   matchId?: string | null;
   matchRecorded?: boolean;
@@ -39,6 +43,26 @@ interface SocketAttachment {
   playerId?: string;
   userId?: string | null;
   playerName: string;
+  avatar?: string;
+}
+
+const AVATARS = [
+  "🦁", "🐼", "🦊", "🐸", "🦄", "🐙",
+  "🚀", "👑", "😎", "🤖", "🐱", "🦋",
+];
+const REACTIONS = ["😂", "🔥", "👏", "😱", "💀", "🎉"];
+const TURN_DURATION_MS = 30_000;
+
+function withSpinCors(response: Response) {
+  const headers = new Headers(response.headers);
+  headers.set("Access-Control-Allow-Origin", "*");
+  headers.set("Access-Control-Allow-Methods", "POST, OPTIONS");
+  headers.set("Access-Control-Allow-Headers", "Authorization, Content-Type");
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
 }
 
 const GAME_TYPES = [
@@ -58,6 +82,71 @@ export default {
 
     if (url.pathname === "/health") {
       return new Response("mpito-realtime ok", { status: 200 });
+    }
+
+    if (url.pathname === "/api/spin") {
+      if (request.method === "OPTIONS") {
+        return withSpinCors(new Response(null, { status: 204 }));
+      }
+      if (request.method !== "POST") {
+        return withSpinCors(new Response("Method not allowed", {
+          status: 405,
+          headers: { Allow: "POST" },
+        }));
+      }
+
+      const authorization = request.headers.get("Authorization") || "";
+      const token = authorization.match(/^Bearer (.+)$/i)?.[1];
+      if (!token) {
+        return withSpinCors(
+          new Response("Authentication required", { status: 401 })
+        );
+      }
+
+      let body: { userId?: unknown };
+      try {
+        body = (await request.json()) as { userId?: unknown };
+      } catch {
+        return withSpinCors(new Response("Invalid JSON body", { status: 400 }));
+      }
+
+      if (
+        typeof body.userId !== "string" ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+          body.userId
+        )
+      ) {
+        return withSpinCors(
+          new Response("A valid userId is required", { status: 400 })
+        );
+      }
+
+      try {
+        const verifiedUserId = await verifySupabaseUser(env, token);
+        if (!verifiedUserId || verifiedUserId !== body.userId) {
+          return withSpinCors(
+            new Response("Invalid Supabase session", { status: 401 })
+          );
+        }
+      } catch (error) {
+        console.error("Failed to validate spin session", error);
+        return withSpinCors(
+          new Response("Authentication is temporarily unavailable", {
+            status: 503,
+          })
+        );
+      }
+
+      const stub = env.SPIN_REWARD.get(
+        env.SPIN_REWARD.idFromName(body.userId)
+      );
+      return withSpinCors(
+        await stub.fetch("https://spin-reward.internal/", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ userId: body.userId }),
+        })
+      );
     }
 
     // Route: /room/:code (e.g., /room/MP42)
@@ -88,6 +177,10 @@ export class GameRoom extends DurableObject<Env> {
     const roomCode = url.pathname.split("/").pop()?.toUpperCase() || "ROOM";
     const playerName =
       url.searchParams.get("name")?.trim().slice(0, 20) || "Guest";
+    const requestedAvatar = url.searchParams.get("avatar");
+    const avatar = AVATARS.includes(requestedAvatar || "")
+      ? requestedAvatar!
+      : AVATARS[0];
     const requestedPlayerId = url.searchParams.get("playerId") || "";
     const playerId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
       requestedPlayerId
@@ -100,7 +193,7 @@ export class GameRoom extends DurableObject<Env> {
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
 
-    server.serializeAttachment({ playerId, playerName } satisfies SocketAttachment);
+    server.serializeAttachment({ playerId, playerName, avatar } satisfies SocketAttachment);
     this.ctx.acceptWebSocket(server);
 
     return new Response(null, { status: 101, webSocket: client });
@@ -141,16 +234,40 @@ export class GameRoom extends DurableObject<Env> {
           this.state!.gameType = game;
           this.state!.roundData = {};
           this.state!.currentTurnIndex = 0;
+          this.state!.turnEndsAt = Date.now() + TURN_DURATION_MS;
           this.state!.matchId = null;
           this.state!.matchRecorded = false;
+          await this.ctx.storage.setAlarm(this.state!.turnEndsAt);
         }
         break;
+      }
+
+      case "REACTION": {
+        const emoji = msg.payload?.emoji;
+        if (typeof emoji !== "string" || !REACTIONS.includes(emoji)) return;
+        const event = JSON.stringify({
+          type: "REACTION_EVENT",
+          playerId: meta.playerId,
+          playerName: player.name,
+          emoji,
+          id: crypto.randomUUID(),
+        });
+        for (const socket of this.ctx.getWebSockets()) {
+          try {
+            socket.send(event);
+          } catch {
+            // Ignore closed sockets.
+          }
+        }
+        return;
       }
 
       case "SET_ROUND_DATA": {
         const patch = msg.payload?.roundData as Record<string, unknown> | undefined;
         if (patch) {
-          this.state!.roundData = { ...this.state!.roundData, ...patch };
+          const safePatch = { ...patch };
+          delete safePatch.finished;
+          this.state!.roundData = { ...this.state!.roundData, ...safePatch };
         }
         break;
       }
@@ -167,17 +284,52 @@ export class GameRoom extends DurableObject<Env> {
       }
 
       case "NEXT_TURN": {
+        if (this.state!.roundData.finished) return;
         const total = this.state!.turnOrder.length;
         if (total > 0) {
           this.state!.currentTurnIndex =
             (this.state!.currentTurnIndex + 1) % total;
+          this.state!.turnEndsAt = Date.now() + TURN_DURATION_MS;
+          await this.ctx.storage.setAlarm(this.state!.turnEndsAt);
         }
         if (msg.payload?.roundData) {
-          this.state!.roundData = msg.payload.roundData as Record<
-            string,
-            unknown
-          >;
+          const nextRoundData = {
+            ...(msg.payload.roundData as Record<string, unknown>),
+          };
+          delete nextRoundData.finished;
+          this.state!.roundData = nextRoundData;
         }
+        break;
+      }
+
+      case "FINISH_ROUND": {
+        if (!player.isHost || this.state!.roundData.finished) return;
+        const requestedWinnerId = msg.payload?.winnerId;
+        const winnerId =
+          typeof requestedWinnerId === "string" &&
+          this.state!.players[requestedWinnerId]
+            ? requestedWinnerId
+            : this.getUniqueLeaderId();
+        for (const candidate of Object.values(this.state!.players)) {
+          candidate.streak = candidate.id === winnerId ? candidate.streak + 1 : 0;
+        }
+        this.state!.roundData = { ...this.state!.roundData, finished: true };
+        this.state!.turnEndsAt = undefined;
+        await this.ctx.storage.deleteAlarm();
+        break;
+      }
+
+      case "REMATCH": {
+        if (!player.isHost || !this.state!.roundData.finished) return;
+        for (const candidate of Object.values(this.state!.players)) {
+          candidate.score = 0;
+        }
+        this.state!.roundData = {};
+        this.state!.currentTurnIndex = 0;
+        this.state!.matchId = null;
+        this.state!.matchRecorded = false;
+        this.state!.turnEndsAt = Date.now() + TURN_DURATION_MS;
+        await this.ctx.storage.setAlarm(this.state!.turnEndsAt);
         break;
       }
 
@@ -228,6 +380,8 @@ export class GameRoom extends DurableObject<Env> {
         this.state!.roundData = {};
         this.state!.matchId = null;
         this.state!.matchRecorded = false;
+        this.state!.turnEndsAt = undefined;
+        await this.ctx.storage.deleteAlarm();
         break;
       }
 
@@ -272,6 +426,28 @@ export class GameRoom extends DurableObject<Env> {
     await this.saveAndBroadcast();
   }
 
+  async alarm() {
+    await this.ensureState("ROOM");
+    const endsAt = this.state!.turnEndsAt;
+    if (!endsAt || this.state!.roundData.finished) return;
+    if (endsAt > Date.now()) {
+      await this.ctx.storage.setAlarm(endsAt);
+      return;
+    }
+
+    const total = this.state!.turnOrder.length;
+    if (total > 0) {
+      this.state!.currentTurnIndex =
+        (this.state!.currentTurnIndex + 1) % total;
+      this.state!.turnEndsAt = Date.now() + TURN_DURATION_MS;
+      await this.ctx.storage.setAlarm(this.state!.turnEndsAt);
+    } else {
+      this.state!.turnEndsAt = undefined;
+      await this.ctx.storage.deleteAlarm();
+    }
+    await this.saveAndBroadcast();
+  }
+
   private async ensureState(roomCode: string) {
     if (this.state) return;
     const stored = await this.ctx.storage.get<RoomState>("room");
@@ -283,6 +459,7 @@ export class GameRoom extends DurableObject<Env> {
       turnOrder: [],
       currentTurnIndex: 0,
       roundData: {},
+      turnEndsAt: undefined,
       matchId: null,
       matchRecorded: false,
     };
@@ -334,13 +511,23 @@ export class GameRoom extends DurableObject<Env> {
 
     const playerId = userId || attachment?.playerId || crypto.randomUUID();
     const playerName = attachment?.playerName || "Guest";
+    const avatar = AVATARS.includes(attachment?.avatar || "")
+      ? attachment!.avatar!
+      : AVATARS[0];
     const isFirstPlayer = Object.keys(this.state!.players).length === 0;
-    ws.serializeAttachment({ playerId, userId, playerName } satisfies SocketAttachment);
+    ws.serializeAttachment({
+      playerId,
+      userId,
+      playerName,
+      avatar,
+    } satisfies SocketAttachment);
     this.state!.players[playerId] = {
       id: playerId,
       userId,
       name: playerName,
+      avatar,
       score: this.state!.players[playerId]?.score || 0,
+      streak: this.state!.players[playerId]?.streak || 0,
       isHost: this.state!.players[playerId]?.isHost ?? isFirstPlayer,
     };
     if (!this.state!.turnOrder.includes(playerId)) {
@@ -362,6 +549,73 @@ export class GameRoom extends DurableObject<Env> {
         // Ignore closed sockets
       }
     }
+  }
+
+  private getUniqueLeaderId(): string | undefined {
+    const players = Object.values(this.state!.players);
+    if (players.length === 0) return undefined;
+    const maxScore = Math.max(...players.map((candidate) => candidate.score));
+    const leaders = players.filter((candidate) => candidate.score === maxScore);
+    return maxScore > 0 && leaders.length === 1 ? leaders[0].id : undefined;
+  }
+}
+
+export class SpinReward extends DurableObject<Env> {
+  async fetch(request: Request): Promise<Response> {
+    const { userId } = (await request.json()) as { userId: string };
+    const now = Date.now();
+    const cooldownMs = 24 * 60 * 60 * 1000;
+    const claimed = await this.ctx.blockConcurrencyWhile(async () => {
+      const lastSpinAt = await this.ctx.storage.get<number>("lastSpinAt");
+      if (lastSpinAt && now - lastSpinAt < cooldownMs) return false;
+      await this.ctx.storage.put("lastSpinAt", now);
+      return true;
+    });
+    if (!claimed) {
+      return Response.json(
+        { error: "A spin is already claimed for today." },
+        { status: 429 }
+      );
+    }
+
+    const reward = [10, 20, 30, 50, 75, 100][
+      Math.floor(Math.random() * 6)
+    ];
+
+    try {
+      if (!this.env.SUPABASE_URL || !this.env.SUPABASE_SERVICE_ROLE_KEY) {
+        throw new Error("Supabase Worker secrets are not configured.");
+      }
+      const response = await fetch(
+        `${this.env.SUPABASE_URL}/rest/v1/rpc/adjust_coins`,
+        {
+          method: "POST",
+          headers: {
+            apikey: this.env.SUPABASE_SERVICE_ROLE_KEY,
+            ...(this.env.SUPABASE_SERVICE_ROLE_KEY.startsWith("sb_secret_")
+              ? {}
+              : { Authorization: `Bearer ${this.env.SUPABASE_SERVICE_ROLE_KEY}` }),
+            "Content-Type": "application/json",
+            Prefer: "return=minimal",
+          },
+          body: JSON.stringify({ p_user_id: userId, p_amount: reward }),
+        }
+      );
+      if (!response.ok) {
+        throw new Error(
+          `Supabase returned ${response.status}: ${await response.text()}`
+        );
+      }
+    } catch (error) {
+      await this.ctx.storage.delete("lastSpinAt");
+      console.error("Failed to award daily spin coins", error);
+      return Response.json(
+        { error: "The coin reward could not be applied. Please try again." },
+        { status: 502 }
+      );
+    }
+
+    return Response.json({ reward });
   }
 }
 

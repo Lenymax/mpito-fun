@@ -3,8 +3,68 @@
 @tailwind utilities;
 
 body {
-  background-color: #09090b;
-  color: #fafafa;
+  background-color: #fff8d8;
+  color: #21164a;
   font-family: system-ui, -apple-system, sans-serif;
   min-height: 100vh;
+}
+
+@layer components {
+  .toy-card {
+    @apply rounded-3xl border-4 border-indigo-900 bg-white shadow-[0_7px_0_#21164a];
+  }
+
+  .btn-toy {
+    @apply rounded-2xl border-4 border-indigo-900 font-extrabold text-indigo-950 shadow-[0_6px_0_#21164a] transition-transform;
+  }
+
+  .btn-toy:hover:not(:disabled) {
+    transform: translateY(-2px);
+  }
+
+  .btn-toy:active:not(:disabled) {
+    transform: translateY(3px);
+    box-shadow: 0 2px 0 #21164a;
+  }
+
+  .btn-toy:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+
+  .toy-input {
+    @apply rounded-2xl border-4 border-indigo-900 bg-white px-4 py-3 font-bold text-indigo-950 outline-none placeholder:text-indigo-300 focus:ring-4 focus:ring-amber-300;
+  }
+}
+
+html[data-accent="candy"] body {
+  background-color: #fff0f6;
+}
+
+html[data-accent="sunny"] body {
+  background-color: #fff8d8;
+}
+
+html[data-accent="ocean"] body {
+  background-color: #e7f8ff;
+}
+
+@keyframes float-up {
+  0% {
+    opacity: 0;
+    transform: translateY(12vh) scale(0.7) rotate(-12deg);
+  }
+  12% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-68vh) scale(1.35) rotate(16deg);
+  }
+}
+
+@keyframes wheel-spin {
+  to {
+    transform: rotate(var(--wheel-stop));
+  }
 }
