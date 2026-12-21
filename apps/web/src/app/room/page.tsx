@@ -217,8 +217,7 @@ function RoomClient() {
           stableTimer = undefined;
         };
 
-        ws.onopen = () => {
-          ws.send(JSON.stringify({ type: "AUTH", payload: { accessToken } }));
+        const startHeartbeat = () => {
           lastPongAt = Date.now();
           stableTimer = window.setTimeout(() => {
             reconnectAttempts = 0;
@@ -231,6 +230,10 @@ function RoomClient() {
           watchdogTimer = window.setInterval(() => {
             if (Date.now() - lastPongAt > 55_000) ws.close();
           }, 5_000);
+        };
+
+        ws.onopen = () => {
+          ws.send(JSON.stringify({ type: "AUTH", payload: { accessToken } }));
         };
         ws.onclose = () => {
           clearSocketTimers();
@@ -261,6 +264,7 @@ function RoomClient() {
               setPlayerId(data.playerId);
               setStatus("connected");
               setConnectionError(null);
+              startHeartbeat();
             } else if (data.type === "AUTH_ERROR") {
               const message =
                 data.message || "Supabase authentication failed.";

@@ -45,6 +45,7 @@ interface SocketAttachment {
   userId?: string | null;
   playerName: string;
   avatar?: string;
+  authenticated?: boolean;
 }
 
 const AVATARS = [
@@ -287,7 +288,12 @@ export class GameRoom extends DurableObject<Env> {
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
 
-    server.serializeAttachment({ playerId, playerName, avatar } satisfies SocketAttachment);
+    server.serializeAttachment({
+      playerId,
+      playerName,
+      avatar,
+      authenticated: false,
+    } satisfies SocketAttachment);
     this.ctx.acceptWebSocket(server);
 
     return new Response(null, { status: 101, webSocket: client });
@@ -306,7 +312,11 @@ export class GameRoom extends DurableObject<Env> {
 
     const attachment = ws.deserializeAttachment() as SocketAttachment | null;
     const attachedPlayerId = attachment?.playerId;
-    if (!attachment || typeof attachedPlayerId !== "string") {
+    if (
+      !attachment ||
+      typeof attachedPlayerId !== "string" ||
+      attachment.authenticated !== true
+    ) {
       await this.authenticateSocket(ws, attachment, msg);
       return;
     }
@@ -777,7 +787,7 @@ export class GameRoom extends DurableObject<Env> {
   async webSocketClose(ws: WebSocket) {
     await this.ensureState("ROOM");
     const meta = ws.deserializeAttachment() as SocketAttachment | null;
-    if (!meta?.playerId) return;
+    if (!meta?.playerId || meta.authenticated !== true) return;
 
     const samePlayerConnected = this.ctx
       .getWebSockets()
@@ -913,6 +923,7 @@ export class GameRoom extends DurableObject<Env> {
       userId,
       playerName,
       avatar,
+      authenticated: true,
     } satisfies SocketAttachment);
     this.state!.players[playerId] = {
       id: playerId,
@@ -937,6 +948,7 @@ export class GameRoom extends DurableObject<Env> {
     for (const socket of this.ctx.getWebSockets()) {
       try {
         const attachment = socket.deserializeAttachment() as SocketAttachment | null;
+        if (attachment?.authenticated !== true) continue;
         const state = { ...this.state, roundData: { ...this.state.roundData } };
         if (
           state.gameType === "charades" &&
