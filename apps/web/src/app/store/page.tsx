@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Check, Coins, Loader2, ShoppingBag } from "lucide-react";
+import { ArrowLeft, Check, Coins, Loader2, ShoppingBag } from "lucide-react";
 import {
   GUEST_WALLET_EVENT,
   readGuestCoinBalance,
@@ -200,10 +200,10 @@ export default function StorePage() {
   };
 
   return (
-    <main className="mx-auto min-h-screen max-w-md px-5 pt-8 pb-32">
+    <main className="mx-auto min-h-screen max-w-md px-5 pt-8 pb-28">
       <header className="mb-5 flex items-center justify-between">
-        <Link href="/" className="btn-toy inline-flex items-center bg-white px-3 py-2 text-sm">
-          🏠 Home
+        <Link href="/home" className="btn-toy inline-flex items-center gap-1.5 bg-white px-3 py-2 text-sm">
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back
         </Link>
         <h1 className="flex items-center gap-2 text-xl font-black text-indigo-950">
           <ShoppingBag className="h-6 w-6" aria-hidden="true" />
@@ -225,6 +225,13 @@ export default function StorePage() {
         </div>
         <Coins className="h-10 w-10 text-amber-700" aria-hidden="true" />
       </section>
+
+      <p className="toy-card mb-4 bg-sky-100 p-3 text-center text-sm font-bold text-indigo-950">
+        Play games or spin daily to earn coins!{" "}
+        <Link href="/home" className="font-black underline underline-offset-2">
+          Play now
+        </Link>
+      </p>
 
       {accountError && (
         <div role="alert" className="toy-card mb-4 bg-rose-100 p-4 text-sm font-bold text-rose-950">
@@ -286,7 +293,11 @@ export default function StorePage() {
                 onClick={() => void purchase(item.id, item.price)}
                 disabled={loading || Boolean(accountError) || owned || Boolean(buyingItem) || shortfall > 0}
                 className={`btn-toy mt-4 flex w-full items-center justify-center gap-2 px-4 py-3 text-sm ${
-                  owned ? "bg-emerald-200" : "bg-amber-300"
+                  owned
+                    ? "bg-emerald-200"
+                    : shortfall > 0
+                      ? "bg-slate-200 text-indigo-950 disabled:opacity-100"
+                      : "bg-amber-300"
                 }`}
               >
                 {busy ? (

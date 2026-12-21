@@ -2,197 +2,298 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import type { Session } from "@supabase/supabase-js";
+import { Gamepad2, Heart, Loader2, Mail, Sparkles, Users, Wifi } from "lucide-react";
 import Link from "next/link";
-import { Gamepad2, Users, Sparkles, Smartphone, Trophy } from "lucide-react";
-import {
-  AvatarPicker,
-  getSavedAccent,
-  getSavedAvatar,
-  type AccentId,
-} from "@/components/AvatarPicker";
-import { AccountAccess } from "@/components/AccountAccess";
-import { DailyWheelModal } from "@/components/DailyWheelModal";
-import { SoundEffectsToggle } from "@/components/SoundEffects";
+import { TermsGateModal } from "@/components/TermsGateModal";
+import { getSupabase, isSupabaseConfigured } from "@/lib/supabase";
 
-const QUICK_GAMES = [
-  { id: "truth-or-dare", label: "Truth or Dare", emoji: "🎲" },
-  { id: "spicy-truth-or-dare", label: "Truth or Dare · 18+", emoji: "🔥" },
-  { id: "luna-basic", label: "Luna Basic", emoji: "🌙" },
-  { id: "hint-rush", label: "Hint Rush", emoji: "💡" },
-  { id: "couples-sync", label: "Couples Sync", emoji: "💞" },
-  { id: "charades", label: "Image Charades", emoji: "🎭" },
-];
+type AuthMode = "signin" | "signup";
 
-function generateRoomCode() {
-  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  return Array.from({ length: 4 }, () =>
-    chars[Math.floor(Math.random() * chars.length)]
-  ).join("");
-}
-
-export default function HomePage() {
+export default function LandingPage() {
   const router = useRouter();
-  const [name, setName] = useState("");
-  const [joinCode, setJoinCode] = useState("");
-  const [avatar, setAvatar] = useState("🦁");
-  const [accent, setAccent] = useState<AccentId>("sunny");
+  const [session, setSession] = useState<Session | null>(null);
+  const [checkingSession, setCheckingSession] = useState(true);
+  const [termsRequired, setTermsRequired] = useState(false);
+  const [mode, setMode] = useState<AuthMode>("signin");
+  const [email, setEmail] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    setAvatar(getSavedAvatar());
-    setAccent(getSavedAccent());
-  }, []);
+    const supabase = getSupabase();
+    if (!supabase) {
+      setCheckingSession(false);
+      return;
+    }
 
-  const roomUrl = (code: string, playerName: string, game?: string) =>
-    `/room?code=${encodeURIComponent(code)}&name=${encodeURIComponent(playerName)}&avatar=${encodeURIComponent(avatar)}${game ? `&game=${encodeURIComponent(game)}` : ""}`;
+    let active = true;
+    const handleSession = (nextSession: Session | null) => {
+      if (!active) return;
+      const signedInSession =
+        nextSession && !nextSession.user.is_anonymous ? nextSession : null;
+      setSession(signedInSession);
+      if (signedInSession) {
+        try {
+          if (localStorage.getItem("mpito_terms_accepted_v1") === "true") {
+            router.replace("/home");
+          } else {
+            setTermsRequired(true);
+          }
+        } catch {
+          setTermsRequired(true);
+          setError("Browser storage is unavailable; we cannot verify your agreement.");
+        }
+      } else {
+        setTermsRequired(false);
+      }
+      setCheckingSession(false);
+    };
 
-  const handleCreateRoom = () => {
-    router.push(roomUrl(generateRoomCode(), name.trim() || "Host"));
-  };
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      handleSession(nextSession);
+    });
+    void supabase.auth.getSession().then(({ data, error: sessionError }) => {
+      if (!active) return;
+      if (sessionError) {
+        setError(sessionError.message);
+        setCheckingSession(false);
+        return;
+      }
+      handleSession(data.session);
+    });
 
-  const handleJoinRoom = (event: React.FormEvent) => {
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, [router]);
+
+  const sendMagicLink = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const cleanCode = joinCode.trim().toUpperCase();
-    if (cleanCode.length < 4) return;
-    router.push(roomUrl(cleanCode, name.trim() || "Guest"));
+    const supabase = getSupabase();
+    if (!supabase || busy) return;
+
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const options = {
+        emailRedirectTo: window.location.origin,
+        shouldCreateUser: mode === "signup",
+        ...(mode === "signup" && displayName.trim()
+          ? { data: { display_name: displayName.trim().slice(0, 20) } }
+          : {}),
+      };
+      const { error: signInError } = await supabase.auth.signInWithOtp({
+        email: email.trim(),
+        options,
+      });
+      if (signInError) throw signInError;
+      setMessage(
+        `Check ${email.trim()} for your secure sign-in link. It may take a minute to arrive.`,
+      );
+    } catch (authError) {
+      setError(
+        authError instanceof Error
+          ? authError.message
+          : "Could not send your sign-in link. Please try again.",
+      );
+    } finally {
+      setBusy(false);
+    }
   };
+
+  const continueAsGuest = () => {
+    try {
+      localStorage.setItem("mpito_guest_mode_v1", "true");
+      router.push("/home");
+    } catch (storageError) {
+      setError(
+        storageError instanceof Error
+          ? `Guest mode could not be saved: ${storageError.message}`
+          : "Guest mode could not be saved. Please check your browser storage.",
+      );
+    }
+  };
+
+  if (checkingSession) {
+    return (
+      <main className="mx-auto flex min-h-screen max-w-md items-center justify-center px-5">
+        <p className="flex items-center gap-2 font-black text-indigo-950">
+          <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+          Getting the game ready…
+        </p>
+      </main>
+    );
+  }
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-5 pt-8 pb-32">
-      <header className="mb-6 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl border-4 border-indigo-900 bg-violet-300 text-indigo-950 shadow-[0_5px_0_#21164a]">
-            <Gamepad2 className="h-8 w-8" />
-          </div>
-          <div>
-            <h1 className="text-3xl font-black tracking-tight">Mpito Fun</h1>
-            <p className="text-xs font-bold text-indigo-700">
-              Big laughs. Tiny rules.
-            </p>
-          </div>
+    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-5 py-8">
+      <header className="mb-5 text-center">
+        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border-4 border-indigo-900 bg-violet-300 text-indigo-950 shadow-[0_5px_0_#21164a]">
+          <Gamepad2 className="h-9 w-9" aria-hidden="true" />
         </div>
-        <div className="flex items-center gap-2">
-          <SoundEffectsToggle />
-          <AvatarPicker
-            avatar={avatar}
-            accent={accent}
-            onAvatarChange={setAvatar}
-            onAccentChange={setAccent}
-          />
-        </div>
+        <h1 className="mt-4 text-4xl font-black tracking-tight text-indigo-950">
+          Mpito Fun
+        </h1>
+        <p className="mt-1 text-lg font-black text-indigo-800">
+          Big laughs. Tiny rules.
+        </p>
+        <p className="mt-2 text-sm font-bold text-indigo-800">
+          Bring your people together, wherever they are.
+        </p>
       </header>
 
-      <section className="toy-card mb-4 bg-sky-200 p-5 text-center">
-        <div className="mb-2 flex items-center justify-center gap-2">
-          <Smartphone className="h-5 w-5" />
-          <h2 className="font-black">Choose how to play</h2>
-        </div>
-        <p className="mb-4 text-sm font-semibold text-indigo-800">
-          Pass one phone around or create a remote room for friends.
-        </p>
-        <Link
-          href="/play/setup"
-          className="btn-toy flex w-full items-center justify-center gap-2 bg-fuchsia-300 px-4 py-3.5"
-        >
-          <Sparkles className="h-4 w-4" />
-          Start Game Setup
-        </Link>
-      </section>
+      <div className="mb-5 flex flex-wrap justify-center gap-2">
+        {[
+          { label: "Groups", icon: <Users className="h-3.5 w-3.5" /> },
+          { label: "Couples", icon: <Heart className="h-3.5 w-3.5" /> },
+          { label: "Remote", icon: <Wifi className="h-3.5 w-3.5" /> },
+          { label: "Pass & Play", icon: <Sparkles className="h-3.5 w-3.5" /> },
+        ].map((feature) => (
+          <span
+            key={feature.label}
+            className="inline-flex items-center gap-1.5 rounded-full border-2 border-indigo-900 bg-white px-3 py-1.5 text-xs font-black text-indigo-950 shadow-[0_3px_0_#21164a]"
+          >
+            {feature.icon}
+            {feature.label}
+          </span>
+        ))}
+      </div>
 
       <section className="toy-card space-y-4 bg-white p-5">
-        <div>
-          <label
-            htmlFor="nickname"
-            className="mb-1.5 block text-xs font-black uppercase tracking-wider"
-          >
-            Your nickname
-          </label>
-          <input
-            id="nickname"
-            type="text"
-            maxLength={20}
-            placeholder="e.g. Alex"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            className="toy-input w-full"
-          />
+        <div className="text-center">
+          <h2 className="text-xl font-black text-indigo-950">
+            {mode === "signin" ? "Welcome back!" : "Create your account"}
+          </h2>
+          <p className="mt-1 text-sm font-bold text-slate-700">
+            Get a secure one-time link in your inbox. No password needed.
+          </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleCreateRoom}
-          className="btn-toy flex w-full items-center justify-center gap-2 bg-emerald-300 px-4 py-3.5"
-        >
-          <Sparkles className="h-4 w-4" />
-          Create Online Room
-        </button>
-
-        <div className="flex items-center gap-3 py-1 text-[11px] font-black text-indigo-500">
-          <div className="h-1 flex-1 rounded-full bg-indigo-200" />
-          OR JOIN FRIENDS
-          <div className="h-1 flex-1 rounded-full bg-indigo-200" />
-        </div>
-
-        <form onSubmit={handleJoinRoom} className="flex gap-2">
-          <input
-            type="text"
-            maxLength={8}
-            aria-label="Room code"
-            placeholder="ROOM CODE"
-            value={joinCode}
-            onChange={(event) => setJoinCode(event.target.value.toUpperCase())}
-            className="toy-input min-w-0 flex-1 uppercase tracking-widest"
-          />
-          <button
-            type="submit"
-            className="btn-toy flex items-center gap-1.5 bg-amber-300 px-4"
-          >
-            <Users className="h-4 w-4" />
-            Join
-          </button>
-        </form>
-      </section>
-
-      <section className="toy-card mt-4 bg-violet-100 p-4">
-        <h2 className="mb-3 text-center text-sm font-black text-indigo-950">
-          Jump into a game
-        </h2>
-        <div className="grid grid-cols-2 gap-2">
-          {QUICK_GAMES.map((game) => (
+        {!isSupabaseConfigured ? (
+          <p className="rounded-2xl border-2 border-indigo-900 bg-amber-100 p-3 text-sm font-bold text-indigo-950">
+            Email sign-in is not configured right now. You can jump in as a
+            guest and still play.
+          </p>
+        ) : (
+          <form onSubmit={sendMagicLink} className="space-y-3">
+            <div className="grid grid-cols-2 gap-2">
+              {(["signin", "signup"] as const).map((nextMode) => (
+                <button
+                  key={nextMode}
+                  type="button"
+                  aria-pressed={mode === nextMode}
+                  onClick={() => {
+                    setMode(nextMode);
+                    setMessage(null);
+                    setError(null);
+                  }}
+                  className={`btn-toy px-2 py-2 text-sm ${
+                    mode === nextMode ? "bg-violet-200" : "bg-white"
+                  }`}
+                >
+                  {nextMode === "signin" ? "Sign In" : "Sign Up"}
+                </button>
+              ))}
+            </div>
+            {mode === "signup" && (
+              <div>
+                <label
+                  htmlFor="display-name"
+                  className="mb-1 block text-xs font-black text-indigo-950"
+                >
+                  Display name (optional)
+                </label>
+                <input
+                  id="display-name"
+                  type="text"
+                  autoComplete="nickname"
+                  maxLength={20}
+                  placeholder="Your nickname"
+                  value={displayName}
+                  onChange={(event) => setDisplayName(event.target.value)}
+                  className="toy-input w-full"
+                />
+              </div>
+            )}
+            <div>
+              <label
+                htmlFor="email"
+                className="mb-1 block text-xs font-black text-indigo-950"
+              >
+                Email address
+              </label>
+              <input
+                id="email"
+                type="email"
+                autoComplete="email"
+                maxLength={254}
+                required
+                placeholder="you@example.com"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                className="toy-input w-full"
+              />
+            </div>
             <button
-              key={game.id}
-              type="button"
-              onClick={() =>
-                router.push(
-                  roomUrl(generateRoomCode(), name.trim() || "Host", game.id),
-                )
-              }
-              className="btn-toy flex min-h-11 items-center gap-2 bg-white px-3 py-2 text-left text-xs"
+              type="submit"
+              disabled={busy}
+              className="btn-toy flex w-full items-center justify-center gap-2 bg-emerald-300 px-4 py-3.5"
             >
-              <span aria-hidden="true">{game.emoji}</span>
-              <span>{game.label}</span>
+              {busy ? (
+                <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Mail className="h-5 w-5" aria-hidden="true" />
+              )}
+              {busy ? "Sending link…" : "Email me a sign-in link"}
             </button>
-          ))}
-        </div>
+          </form>
+        )}
+
+        {message && (
+          <p role="status" className="rounded-xl bg-emerald-100 p-3 text-sm font-bold text-emerald-950">
+            {message}
+          </p>
+        )}
+        {error && (
+          <p role="alert" className="rounded-xl bg-rose-100 p-3 text-sm font-bold text-rose-950">
+            {error}
+          </p>
+        )}
       </section>
 
-      <div className="mt-5 grid grid-cols-3 gap-2">
-        <DailyWheelModal />
-        <AccountAccess />
-        <Link
-          href="/leaderboard"
-          className="btn-toy inline-flex items-center justify-center gap-1.5 bg-pink-200 px-2 py-3 text-xs"
-        >
-          <Trophy className="h-4 w-4" /> Scores
-        </Link>
-      </div>
-      <footer className="mt-5 flex items-center justify-center gap-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-xs font-bold text-indigo-800">
-        <Link href="/privacy" className="underline underline-offset-2">
-          Privacy
-        </Link>
+      <button
+        type="button"
+        onClick={continueAsGuest}
+        className="btn-toy mt-4 flex w-full items-center justify-center gap-2 bg-amber-300 px-4 py-4 text-base"
+      >
+        <Sparkles className="h-5 w-5" aria-hidden="true" />
+        Continue as Guest
+      </button>
+
+      <footer className="mt-5 flex items-center justify-center gap-5 pb-[max(1rem,env(safe-area-inset-bottom))] text-xs font-bold text-indigo-900">
         <Link href="/terms" className="underline underline-offset-2">
-          Terms
+          Terms &amp; Conditions
+        </Link>
+        <Link href="/privacy" className="underline underline-offset-2">
+          Privacy Policy
         </Link>
       </footer>
+
+      {session && termsRequired && (
+        <TermsGateModal
+          onAccepted={() => {
+            setTermsRequired(false);
+            router.replace("/home");
+          }}
+        />
+      )}
     </main>
   );
 }

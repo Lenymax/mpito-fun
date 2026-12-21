@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Smartphone, Users, Wifi } from "lucide-react";
+import { ArrowLeft, ArrowRight, Smartphone, Users, Wifi } from "lucide-react";
 import { AVATAR_OPTIONS } from "@/components/AvatarPicker";
 import { useToast } from "@/components/ToastProvider";
 import {
@@ -119,7 +120,13 @@ export default function PlaySetupPage() {
   };
 
   return (
-    <main className="mx-auto min-h-screen max-w-md px-5 pt-8 pb-10">
+    <main className="mx-auto min-h-screen max-w-md px-5 pt-6 pb-10">
+      <Link
+        href="/home"
+        className="btn-toy mb-4 inline-flex items-center gap-1.5 bg-white px-3 py-2 text-sm"
+      >
+        <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Home
+      </Link>
       <header className="mb-5 text-center">
         <p className="text-5xl" aria-hidden="true">🎮</p>
         <h1 className="mt-2 text-3xl font-black text-indigo-950">

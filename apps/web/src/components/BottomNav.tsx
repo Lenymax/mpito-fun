@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const TABS = [
-  { href: "/", emoji: "🏠", label: "Home" },
+  { href: "/home", emoji: "🏠", label: "Home" },
   { href: "/leaderboard", emoji: "🏆", label: "Ranks" },
   { href: "/store", emoji: "🛍️", label: "Store" },
   { href: "/settings", emoji: "⚙️", label: "Settings" },
@@ -12,12 +12,13 @@ const TABS = [
 
 export function BottomNav() {
   const pathname = usePathname();
+  if (["/", "/room", "/play", "/play/setup"].includes(pathname)) return null;
   if (!TABS.some((tab) => tab.href === pathname)) return null;
 
   return (
     <nav
       aria-label="Main navigation"
-      className="fixed inset-x-0 bottom-0 z-[60] border-t-4 border-indigo-900 bg-white/95 px-2 pt-2 pb-[env(safe-area-inset-bottom)] shadow-[0_-5px_0_#21164a] backdrop-blur"
+      className="fixed inset-x-0 bottom-3 z-[60] mx-auto w-[calc(100%-1.5rem)] max-w-md rounded-3xl border-4 border-indigo-900 bg-white/95 px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_5px_0_#21164a] backdrop-blur"
     >
       <div className="mx-auto grid max-w-md grid-cols-4 gap-1">
         {TABS.map((tab) => {

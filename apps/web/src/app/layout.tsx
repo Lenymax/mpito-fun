@@ -1,10 +1,20 @@
 import type { Metadata, Viewport } from "next";
+import { Fredoka, Nunito } from "next/font/google";
 import "./globals.css";
 import { AccentTheme } from "@/components/AvatarPicker";
 import { SoundEffectsProvider } from "@/components/SoundEffects";
 import { BottomNav } from "@/components/BottomNav";
 import { ToastProvider } from "@/components/ToastProvider";
 import { SettingsProvider } from "@/lib/settings";
+
+const fredoka = Fredoka({
+  variable: "--font-fredoka",
+  subsets: ["latin"],
+});
+const nunito = Nunito({
+  variable: "--font-nunito",
+  subsets: ["latin"],
+});
 
 export const metadata: Metadata = {
   title: "Mpito Fun — Multiplayer Hangout & Party Games",
@@ -34,7 +44,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body className="min-h-screen antialiased">
+      <body className={`${fredoka.variable} ${nunito.variable} min-h-screen antialiased`}>
         <AccentTheme />
         <SettingsProvider>
           <SoundEffectsProvider>

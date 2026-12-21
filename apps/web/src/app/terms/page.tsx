@@ -3,11 +3,11 @@ import Link from "next/link";
 export default function TermsPage() {
   return (
     <main className="mx-auto min-h-screen max-w-2xl px-5 py-8">
-      <Link href="/" className="btn-toy inline-flex items-center bg-white px-4 py-3">
-        ← Home
+      <Link href="/home" className="btn-toy inline-flex items-center gap-1.5 bg-white px-4 py-3">
+        ← Back
       </Link>
       <article className="toy-card mt-6 space-y-4 bg-white p-6">
-        <h1 className="text-3xl font-black">Terms of use</h1>
+        <h1 className="text-3xl font-black">Terms &amp; Conditions</h1>
         <p className="text-sm font-bold text-indigo-800">
           Last updated: December 21, 2026
         </p>

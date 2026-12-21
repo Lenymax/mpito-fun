@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Globe, Flag, MapPin, Trophy, Loader2 } from "lucide-react";
+import { ArrowLeft, Globe, Flag, MapPin, Trophy, Loader2, Play } from "lucide-react";
 import {
   getSupabase,
   isSupabaseConfigured,
@@ -113,10 +113,10 @@ export default function LeaderboardPage() {
 
   return (
     <>
-      <main className="mx-auto min-h-screen max-w-md px-5 pt-8 pb-32">
+      <main className="mx-auto min-h-screen max-w-md px-5 pt-8 pb-28">
       <div className="mb-6 flex items-center justify-between">
         <Link
-          href="/"
+          href="/home"
           className="btn-toy inline-flex items-center gap-1.5 bg-white px-3 py-2 text-xs"
         >
           <ArrowLeft className="h-4 w-4" /> Back
@@ -152,23 +152,35 @@ export default function LeaderboardPage() {
       {/* Region / Country Filters */}
       {scope !== "global" && (
         <div className="mb-4 flex gap-2">
-          <input
-            type="text"
-            maxLength={4}
-            placeholder="Country (KE)"
-            value={countryCode}
-            onChange={(e) => setCountryCode(e.target.value.toUpperCase())}
-            className="toy-input w-28 px-3 py-2 text-xs uppercase tracking-wider"
-          />
-          {scope === "regional" && (
+          <div className="w-28">
+            <label htmlFor="country-filter" className="mb-1 block text-[10px] font-black tracking-wide text-indigo-950">
+              COUNTRY
+            </label>
             <input
+              id="country-filter"
               type="text"
-              maxLength={24}
-              placeholder="Region (EMBU)"
-              value={regionCode}
-              onChange={(e) => setRegionCode(e.target.value.toUpperCase())}
-              className="toy-input flex-1 px-3 py-2 text-xs uppercase tracking-wider"
+              maxLength={4}
+              placeholder="KE"
+              value={countryCode}
+              onChange={(e) => setCountryCode(e.target.value.toUpperCase())}
+              className="toy-input w-full px-3 py-2 text-xs uppercase tracking-wider"
             />
+          </div>
+          {scope === "regional" && (
+            <div className="flex-1">
+              <label htmlFor="region-filter" className="mb-1 block text-[10px] font-black tracking-wide text-indigo-950">
+                CITY / REGION
+              </label>
+              <input
+                id="region-filter"
+                type="text"
+                maxLength={24}
+                placeholder="EMBU"
+                value={regionCode}
+                onChange={(e) => setRegionCode(e.target.value.toUpperCase())}
+                className="toy-input w-full px-3 py-2 text-xs uppercase tracking-wider"
+              />
+            </div>
           )}
         </div>
       )}
@@ -189,8 +201,17 @@ export default function LeaderboardPage() {
           Failed to load leaderboard: {error}
         </div>
       ) : entries.length === 0 ? (
-        <div className="toy-card bg-white p-8 text-center text-sm font-bold text-indigo-700">
-          No ranked players in this bracket yet. Play a match to claim #1!
+        <div className="toy-card space-y-4 bg-white p-8 text-center">
+          <p className="text-sm font-bold text-indigo-900">
+            No ranked players in this bracket yet. Play a match to claim #1!
+          </p>
+          <Link
+            href="/play/setup"
+            className="btn-toy inline-flex w-full items-center justify-center gap-2 bg-emerald-300 px-4 py-3 text-sm"
+          >
+            <Play className="h-4 w-4" aria-hidden="true" />
+            Start a Match
+          </Link>
         </div>
       ) : (
         <div className="space-y-2">

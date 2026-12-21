@@ -1,8 +1,9 @@
 "use client";
 
 import { Suspense, useEffect, useRef, useState } from "react";
-import { useSearchParams } from "next/navigation";
-import { Share2, Check, Crown, Play, Users } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { ArrowLeft, Share2, Check, Crown, Play, Users, X } from "lucide-react";
+import Link from "next/link";
 import { CouplesSyncView } from "@/components/games/CouplesSyncView";
 import { HintRushView } from "@/components/games/HintRushView";
 import { ImageCharadesView } from "@/components/games/ImageCharadesView";
@@ -101,6 +102,7 @@ const isDeckId = (value: string | null): value is DeckId =>
   TOD_DECKS.some((deck) => deck.id === value);
 
 function RoomClient() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const roomCode = (searchParams.get("code") || "MP42").toUpperCase();
   const playerName = searchParams.get("name") || "Guest";
@@ -121,11 +123,14 @@ function RoomClient() {
   const [copied, setCopied] = useState(false);
   const [reactionEvents, setReactionEvents] = useState<ReactionEvent[]>([]);
   const [inviteError, setInviteError] = useState<string | null>(null);
+  const [confirmLeave, setConfirmLeave] = useState(false);
   const wsRef = useRef<WebSocket | null>(null);
+  const leavingRef = useRef(false);
   const lastWinnerRef = useRef<string | null>(null);
   const lastTurnRef = useRef<{ gameType: string; playerId: string } | null>(null);
 
   useEffect(() => {
+    leavingRef.current = false;
     let cancelled = false;
     let activeSocket: WebSocket | null = null;
     let reconnectTimer: number | undefined;
@@ -137,7 +142,7 @@ function RoomClient() {
     let autoDeckSelected = false;
 
     async function connect() {
-      if (cancelled) return;
+      if (cancelled || leavingRef.current) return;
       const localHost =
         window.location.protocol === "http:" &&
         (window.location.hostname === "localhost" ||
@@ -203,7 +208,7 @@ function RoomClient() {
           id = getGuestPlayerId(roomCode);
         }
 
-        if (cancelled) return;
+        if (cancelled || leavingRef.current) return;
         localStorage.setItem(`mpito_player_id_${roomCode}`, id);
         setPlayerId(id);
         const selectedAvatar =
@@ -246,7 +251,7 @@ function RoomClient() {
         ws.onclose = () => {
           clearSocketTimers();
           if (wsRef.current === ws) wsRef.current = null;
-          if (cancelled) return;
+          if (cancelled || leavingRef.current) return;
           if (terminalAuthError) {
             setStatus("error");
             return;
@@ -364,7 +369,7 @@ function RoomClient() {
           }
         };
       } catch (error: unknown) {
-        if (cancelled) return;
+        if (cancelled || leavingRef.current) return;
         const message =
           error instanceof Error ? error.message : "Could not start the room.";
         if (
@@ -416,6 +421,31 @@ function RoomClient() {
     }
     setMatchError("Your room is reconnecting. Please try that action again.");
     return false;
+  };
+
+  const leaveRoom = () => {
+    setConfirmLeave(false);
+    leavingRef.current = true;
+    const socket = wsRef.current;
+    if (
+      socket &&
+      (socket.readyState === WebSocket.OPEN ||
+        socket.readyState === WebSocket.CONNECTING)
+    ) {
+      socket.close(1000, "Leaving room");
+    }
+    wsRef.current = null;
+    router.push("/home");
+  };
+
+  const requestLeaveRoom = () => {
+    const activeRound = Boolean(
+      roomState &&
+        roomState.gameType !== "lobby" &&
+        roundData.finished !== true,
+    );
+    if (activeRound) setConfirmLeave(true);
+    else leaveRoom();
   };
 
   const shareInviteLink = async () => {
@@ -477,7 +507,17 @@ function RoomClient() {
   };
 
   return (
-    <main className="mx-auto max-w-md px-5 pb-28 pt-8">
+    <main className="mx-auto max-w-md px-5 pb-28 pt-5">
+      <header className="mb-4">
+        <button
+          type="button"
+          onClick={requestLeaveRoom}
+          className="btn-toy inline-flex items-center gap-1.5 bg-white px-3 py-2 text-sm"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          Back
+        </button>
+      </header>
       <div className="toy-card mb-4 flex items-center justify-between bg-violet-200 p-4">
         <div>
           <span className="text-xs font-black text-indigo-700">ROOM CODE</span>
@@ -732,6 +772,42 @@ function RoomClient() {
           )
         }
       />
+      {confirmLeave && (
+        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-indigo-950/70 p-4">
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="leave-room-title"
+            className="toy-card w-full max-w-sm space-y-3 bg-white p-5 text-center"
+          >
+            <p className="text-5xl" aria-hidden="true">👋</p>
+            <h2 id="leave-room-title" className="text-2xl font-black text-indigo-950">
+              Leave this room?
+            </h2>
+            <p className="text-sm font-bold text-indigo-800">
+              Your current round will end for you.
+            </p>
+            <div className="grid grid-cols-2 gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setConfirmLeave(false)}
+                className="btn-toy flex items-center justify-center gap-1 bg-emerald-300 px-2 py-3 text-sm"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+                Stay
+              </button>
+              <button
+                type="button"
+                onClick={leaveRoom}
+                className="btn-toy flex items-center justify-center gap-1 bg-rose-200 px-2 py-3 text-sm"
+              >
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                Leave
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
     </main>
   );
 }
@@ -741,9 +817,18 @@ export default function RoomPage() {
     <ErrorBoundary>
       <Suspense
         fallback={
-          <div className="flex min-h-screen items-center justify-center text-sm font-bold text-indigo-700">
-            Loading Mpito Fun room...
-          </div>
+          <main className="mx-auto min-h-screen max-w-md px-5 py-5">
+            <Link
+              href="/home"
+              className="btn-toy inline-flex items-center gap-1.5 bg-white px-3 py-2 text-sm"
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              Back
+            </Link>
+            <p className="mt-8 text-center text-sm font-bold text-indigo-700">
+              Loading Mpito Fun room...
+            </p>
+          </main>
         }
       >
         <RoomClient />

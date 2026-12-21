@@ -140,13 +140,20 @@ export default function PlayPage() {
 
   const leaveGame = () => {
     setConfirmExit(false);
-    router.push("/play/setup");
+    router.push("/home");
   };
 
   if (loading) {
     return (
-      <main className="mx-auto flex min-h-screen max-w-md items-center justify-center px-5">
-        <p className="text-center text-lg font-black text-indigo-950">
+      <main className="mx-auto min-h-screen max-w-md px-5 py-5">
+        <Link
+          href="/home"
+          className="btn-toy inline-flex items-center gap-1.5 bg-white px-3 py-2 text-sm"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          Home
+        </Link>
+        <p className="mt-8 text-center text-lg font-black text-indigo-950">
           Shuffling your cards… 🃏
         </p>
       </main>
@@ -155,7 +162,15 @@ export default function PlayPage() {
 
   if (reloadSetup || !setup) {
     return (
-      <main className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center px-5 text-center">
+      <main className="mx-auto min-h-screen max-w-md px-5 py-5">
+        <Link
+          href="/home"
+          className="btn-toy inline-flex items-center gap-1.5 bg-white px-3 py-2 text-sm"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          Home
+        </Link>
+        <div className="flex min-h-[70vh] flex-col items-center justify-center text-center">
         <section className="toy-card space-y-4 bg-white p-6">
           <p className="text-5xl" aria-hidden="true">🃏</p>
           <h1 className="text-2xl font-black text-indigo-950">
@@ -171,6 +186,7 @@ export default function PlayPage() {
             Go to game setup
           </Link>
         </section>
+        </div>
       </main>
     );
   }
@@ -192,7 +208,7 @@ export default function PlayPage() {
           className="btn-toy inline-flex items-center gap-1.5 bg-white px-3 py-2 text-sm"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          Exit
+          Home
         </button>
         <span className="rounded-full border-2 border-indigo-900 bg-violet-200 px-3 py-1 text-xs font-black text-indigo-950">
           {categoryLabel(setup.category)}
@@ -341,7 +357,7 @@ export default function PlayPage() {
                 className="btn-toy flex items-center justify-center gap-1 bg-rose-200 px-2 py-3 text-sm"
               >
                 <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                Exit
+                Home
               </button>
             </div>
           </section>

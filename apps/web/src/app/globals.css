@@ -5,9 +5,17 @@
 body {
   background-color: #fff8d8;
   color: #21164a;
-  font-family: system-ui, -apple-system, sans-serif;
+  font-family: var(--font-nunito), sans-serif;
   min-height: 100vh;
   padding-bottom: env(safe-area-inset-bottom);
+}
+
+button,
+h1,
+h2,
+h3,
+.btn-toy {
+  font-family: var(--font-fredoka), sans-serif;
 }
 
 html.large-text {
