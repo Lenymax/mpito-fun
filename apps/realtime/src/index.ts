@@ -27,6 +27,7 @@ interface RoomState {
     | "luna-basic"
     | "hint-rush"
     | "couples-sync"
+    | "charades"
     | "color-clash"
     | "ludo"
     | "dice";
@@ -52,6 +53,44 @@ const AVATARS = [
 ];
 const REACTIONS = ["😂", "🔥", "👏", "😱", "💀", "🎉"];
 const TURN_DURATION_MS = 30_000;
+const CHARADES_TURN_DURATION_MS = 60_000;
+
+function normalizeAnswer(value: string) {
+  return value.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+function matchesAnswer(guess: string, answer: string) {
+  const left = normalizeAnswer(guess);
+  const right = normalizeAnswer(answer);
+  if (!left || !right) return false;
+  if (left === right) return true;
+  if (
+    Math.abs(left.length - right.length) > 1 ||
+    Math.min(left.length, right.length) < 5
+  ) {
+    return false;
+  }
+
+  let leftIndex = 0;
+  let rightIndex = 0;
+  let differences = 0;
+  while (leftIndex < left.length && rightIndex < right.length) {
+    if (left[leftIndex] === right[rightIndex]) {
+      leftIndex += 1;
+      rightIndex += 1;
+      continue;
+    }
+    differences += 1;
+    if (differences > 1) return false;
+    if (left.length > right.length) leftIndex += 1;
+    else if (right.length > left.length) rightIndex += 1;
+    else {
+      leftIndex += 1;
+      rightIndex += 1;
+    }
+  }
+  return differences + (left.length - leftIndex) + (right.length - rightIndex) <= 1;
+}
 
 function withSpinCors(response: Response) {
   const headers = new Headers(response.headers);
@@ -71,6 +110,7 @@ const GAME_TYPES = [
   "luna-basic",
   "hint-rush",
   "couples-sync",
+  "charades",
   "color-clash",
   "ludo",
   "dice",
@@ -234,10 +274,17 @@ export class GameRoom extends DurableObject<Env> {
           this.state!.gameType = game;
           this.state!.roundData = {};
           this.state!.currentTurnIndex = 0;
-          this.state!.turnEndsAt = Date.now() + TURN_DURATION_MS;
+          this.state!.turnEndsAt =
+            game === "charades"
+              ? undefined
+              : Date.now() + TURN_DURATION_MS;
           this.state!.matchId = null;
           this.state!.matchRecorded = false;
-          await this.ctx.storage.setAlarm(this.state!.turnEndsAt);
+          if (game === "charades") {
+            await this.ctx.storage.deleteAlarm();
+          } else {
+            await this.ctx.storage.setAlarm(this.state!.turnEndsAt!);
+          }
         }
         break;
       }
@@ -265,10 +312,98 @@ export class GameRoom extends DurableObject<Env> {
       case "SET_ROUND_DATA": {
         const patch = msg.payload?.roundData as Record<string, unknown> | undefined;
         if (patch) {
+          if (
+            this.state!.gameType === "charades" &&
+            "cardId" in patch &&
+            (this.state!.turnOrder[this.state!.currentTurnIndex] !== meta.playerId ||
+              typeof patch.cardId !== "string" ||
+              typeof patch.answer !== "string" ||
+              patch.actorId !== meta.playerId)
+          ) {
+            return;
+          }
           const safePatch = { ...patch };
           delete safePatch.finished;
+          if (this.state!.gameType === "charades" && "cardId" in safePatch) {
+            safePatch.endsAt = Date.now() + CHARADES_TURN_DURATION_MS;
+          }
           this.state!.roundData = { ...this.state!.roundData, ...safePatch };
+          if (
+            this.state!.gameType === "charades" &&
+            typeof safePatch.endsAt === "number" &&
+            Number.isFinite(safePatch.endsAt)
+          ) {
+            this.state!.turnEndsAt = safePatch.endsAt;
+            await this.ctx.storage.setAlarm(safePatch.endsAt);
+          }
         }
+        break;
+      }
+
+      case "CHARADES_GUESS": {
+        const round = this.state!.roundData;
+        const guess = String(msg.payload?.guess ?? "").trim().slice(0, 100);
+        const actorId = round.actorId;
+        if (
+          this.state!.gameType !== "charades" ||
+          !guess ||
+          typeof actorId !== "string" ||
+          actorId === meta.playerId ||
+          round.solved === true ||
+          round.timeUp === true ||
+          (typeof round.endsAt === "number" && round.endsAt <= Date.now())
+        ) {
+          return;
+        }
+
+        const answer = typeof round.answer === "string" ? round.answer : "";
+        const altWords = Array.isArray(round.altWords)
+          ? round.altWords.filter((word): word is string => typeof word === "string")
+          : [];
+        const isCorrect = [answer, ...altWords].some((word) =>
+          matchesAnswer(guess, word)
+        );
+        this.state!.roundData = {
+          ...round,
+          latestGuess: guess,
+          guessBy: player.name,
+          ...(isCorrect
+            ? {
+                solved: true,
+                winnerId: meta.playerId,
+                winnerName: player.name,
+              }
+            : {}),
+        };
+        if (isCorrect) {
+          player.score += 20;
+          const actor = this.state!.players[actorId];
+          if (actor) actor.score += 10;
+          this.state!.turnEndsAt = undefined;
+          await this.ctx.storage.deleteAlarm();
+        }
+        break;
+      }
+
+      case "CHARADES_ACTOR_GOT_IT": {
+        const round = this.state!.roundData;
+        if (
+          this.state!.gameType !== "charades" ||
+          round.actorId !== meta.playerId ||
+          round.solved === true ||
+          round.timeUp === true ||
+          (typeof round.endsAt === "number" && round.endsAt <= Date.now())
+        ) {
+          return;
+        }
+        player.score += 10;
+        this.state!.roundData = {
+          ...round,
+          solved: true,
+          actorClaimed: true,
+        };
+        this.state!.turnEndsAt = undefined;
+        await this.ctx.storage.deleteAlarm();
         break;
       }
 
@@ -289,8 +424,13 @@ export class GameRoom extends DurableObject<Env> {
         if (total > 0) {
           this.state!.currentTurnIndex =
             (this.state!.currentTurnIndex + 1) % total;
-          this.state!.turnEndsAt = Date.now() + TURN_DURATION_MS;
-          await this.ctx.storage.setAlarm(this.state!.turnEndsAt);
+          if (this.state!.gameType === "charades") {
+            this.state!.turnEndsAt = undefined;
+            await this.ctx.storage.deleteAlarm();
+          } else {
+            this.state!.turnEndsAt = Date.now() + TURN_DURATION_MS;
+            await this.ctx.storage.setAlarm(this.state!.turnEndsAt);
+          }
         }
         if (msg.payload?.roundData) {
           const nextRoundData = {
@@ -435,6 +575,16 @@ export class GameRoom extends DurableObject<Env> {
       return;
     }
 
+    if (this.state!.gameType === "charades") {
+      if (this.state!.roundData.solved !== true) {
+        this.state!.roundData = { ...this.state!.roundData, timeUp: true };
+      }
+      this.state!.turnEndsAt = undefined;
+      await this.ctx.storage.deleteAlarm();
+      await this.saveAndBroadcast();
+      return;
+    }
+
     const total = this.state!.turnOrder.length;
     if (total > 0) {
       this.state!.currentTurnIndex =
@@ -541,10 +691,22 @@ export class GameRoom extends DurableObject<Env> {
   private async saveAndBroadcast() {
     if (!this.state) return;
     await this.ctx.storage.put("room", this.state);
-    const payload = JSON.stringify({ type: "STATE_SYNC", state: this.state });
     for (const socket of this.ctx.getWebSockets()) {
       try {
-        socket.send(payload);
+        const attachment = socket.deserializeAttachment() as SocketAttachment | null;
+        const state = { ...this.state, roundData: { ...this.state.roundData } };
+        if (
+          state.gameType === "charades" &&
+          state.roundData.solved !== true &&
+          attachment?.playerId !== state.roundData.actorId
+        ) {
+          delete state.roundData.cardId;
+          delete state.roundData.answer;
+          delete state.roundData.visualType;
+          delete state.roundData.altWords;
+          delete state.roundData.difficulty;
+        }
+        socket.send(JSON.stringify({ type: "STATE_SYNC", state }));
       } catch {
         // Ignore closed sockets
       }

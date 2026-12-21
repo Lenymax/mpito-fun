@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { Copy, Check, Crown, Play, Users } from "lucide-react";
 import { CouplesSyncView } from "@/components/games/CouplesSyncView";
 import { HintRushView } from "@/components/games/HintRushView";
+import { ImageCharadesView } from "@/components/games/ImageCharadesView";
 import { LunaBasicView } from "@/components/games/LunaBasicView";
 import { TruthOrDareView } from "@/components/games/TruthOrDareView";
 import { ReactionBar, type ReactionEvent } from "@/components/ReactionBar";
@@ -33,14 +34,15 @@ interface RoomState {
 }
 
 const GAMES = [
-  { id: "truth-or-dare", label: "Truth or Dare" },
-  { id: "spicy-truth-or-dare", label: "Spicy Truth or Dare · 18+" },
-  { id: "luna-basic", label: "Luna Basic" },
-  { id: "hint-rush", label: "Hint Rush" },
-  { id: "couples-sync", label: "Couples Sync" },
-  { id: "color-clash", label: "Color Clash (Cards)" },
-  { id: "ludo", label: "Ludo" },
-  { id: "dice", label: "Dice" },
+  { id: "truth-or-dare", label: "Truth or Dare", emoji: "🎲" },
+  { id: "spicy-truth-or-dare", label: "Truth or Dare · 18+", emoji: "🔥" },
+  { id: "luna-basic", label: "Luna Basic", emoji: "🌙" },
+  { id: "hint-rush", label: "Hint Rush", emoji: "💡" },
+  { id: "couples-sync", label: "Couples Sync", emoji: "💞" },
+  { id: "charades", label: "Image Charades", emoji: "🎭" },
+  { id: "color-clash", label: "Color Clash (Cards)", emoji: "🃏" },
+  { id: "ludo", label: "Ludo", emoji: "🎲" },
+  { id: "dice", label: "Dice", emoji: "🎲" },
 ];
 
 function buildWebSocketUrl(
@@ -319,7 +321,9 @@ function RoomClient() {
         ))}
       </div>
 
-      <TurnTimerBar turnEndsAt={roomState?.turnEndsAt} />
+      {roomState?.gameType !== "charades" && (
+        <TurnTimerBar turnEndsAt={roomState?.turnEndsAt} />
+      )}
 
       {roundData.finished === true && (
         <section className="toy-card mb-5 bg-amber-200 p-5 text-center">
@@ -386,6 +390,20 @@ function RoomClient() {
         </div>
       )}
 
+      {roomState?.gameType === "charades" && (
+        <div className="mb-5">
+          <ImageCharadesView
+            activePlayerId={activePlayerId}
+            activePlayerName={activePlayerName}
+            myId={playerId}
+            isHost={Boolean(me?.isHost)}
+            turnEndsAt={roomState.turnEndsAt}
+            roundData={roundData}
+            onAction={sendAction}
+          />
+        </div>
+      )}
+
       <div className="toy-card bg-white p-4">
         <p className="mb-3 text-xs font-black uppercase tracking-wider text-indigo-700">
           {me?.isHost ? "Pick a Game to Start" : `Current Mode: ${roomState?.gameType || "lobby"}`}
@@ -404,7 +422,10 @@ function RoomClient() {
                     : "bg-amber-100 hover:bg-amber-200"
                 }`}
               >
-                <span>{game.label}</span>
+                <span className="flex items-center gap-1.5">
+                  <span aria-hidden="true">{game.emoji}</span>
+                  {game.label}
+                </span>
                 {me?.isHost && <Play className="h-3.5 w-3.5 text-indigo-700" />}
               </button>
             );
