@@ -3,6 +3,10 @@
 import { useEffect, useState } from "react";
 import { Gift, X } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
+import {
+  readGuestCoinBalance,
+  writeGuestCoinBalance,
+} from "@/lib/guest-wallet";
 
 const REWARDS = [10, 20, 30, 50, 75, 100];
 const COOLDOWN_KEY = "mpito_daily_spin_at";
@@ -40,7 +44,7 @@ export function DailyWheelModal() {
   useEffect(() => {
     const stored = Number(localStorage.getItem(COOLDOWN_KEY) || 0);
     if (stored > Date.now()) setCooldownUntil(stored);
-    setGuestCoins(Number(localStorage.getItem("mpito_guest_coins") || 0));
+    setGuestCoins(readGuestCoinBalance());
   }, []);
 
   const spin = async () => {
@@ -95,7 +99,7 @@ export function DailyWheelModal() {
       setCooldownUntil(nextCooldown);
       if (isGuest) {
         const nextGuestCoins = guestCoins + nextReward;
-        localStorage.setItem("mpito_guest_coins", String(nextGuestCoins));
+        writeGuestCoinBalance(nextGuestCoins);
         setGuestCoins(nextGuestCoins);
       }
     } catch (spinError) {
@@ -124,7 +128,7 @@ export function DailyWheelModal() {
       </button>
       {open && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-indigo-950/60 p-4"
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-indigo-950/60 p-4"
           onClick={() => !busy && setOpen(false)}
         >
           <section

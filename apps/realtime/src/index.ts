@@ -4,6 +4,7 @@ export interface Env {
   GAME_ROOM: DurableObjectNamespace<GameRoom>;
   SPIN_REWARD: DurableObjectNamespace<SpinReward>;
   SUPABASE_URL?: string;
+  NEXT_PUBLIC_SUPABASE_URL?: string;
   SUPABASE_SERVICE_ROLE_KEY?: string;
 }
 
@@ -757,7 +758,10 @@ export class GameRoom extends DurableObject<Env> {
           ws.send(
             JSON.stringify({
               type: "ACTION_ERROR",
-              message: "Match could not be saved. Check Worker configuration and retry.",
+              message:
+                error instanceof MatchSaveError
+                  ? error.clientMessage
+                  : "Could not contact Supabase to save this match. Check the Worker logs and try again.",
             })
           );
         }
@@ -1021,11 +1025,13 @@ export class SpinReward extends DurableObject<Env> {
     ];
 
     try {
-      if (!this.env.SUPABASE_URL || !this.env.SUPABASE_SERVICE_ROLE_KEY) {
+      const supabaseUrl = getSupabaseUrl(this.env);
+      if (!supabaseUrl || !this.env.SUPABASE_SERVICE_ROLE_KEY) {
         throw new Error("Supabase Worker secrets are not configured.");
       }
+
       const response = await fetch(
-        `${this.env.SUPABASE_URL}/rest/v1/rpc/adjust_coins`,
+        `${supabaseUrl}/rest/v1/rpc/adjust_coins`,
         {
           method: "POST",
           headers: {
@@ -1061,11 +1067,12 @@ async function verifySupabaseUser(
   env: Env,
   accessToken: string
 ): Promise<string | null> {
-  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
+  const supabaseUrl = getSupabaseUrl(env);
+  if (!supabaseUrl || !env.SUPABASE_SERVICE_ROLE_KEY) {
     throw new Error("Supabase Worker secrets are not configured.");
   }
 
-  const response = await fetch(`${env.SUPABASE_URL}/auth/v1/user`, {
+  const response = await fetch(`${supabaseUrl}/auth/v1/user`, {
     headers: {
       apikey: env.SUPABASE_SERVICE_ROLE_KEY,
       Authorization: `Bearer ${accessToken}`,
@@ -1080,15 +1087,43 @@ async function verifySupabaseUser(
   return typeof user.id === "string" ? user.id : null;
 }
 
+function getSupabaseUrl(env: Env) {
+  const url = env.SUPABASE_URL || env.NEXT_PUBLIC_SUPABASE_URL;
+  return url?.replace(/\/+$/, "");
+}
+
+class MatchSaveError extends Error {
+  constructor(
+    message: string,
+    readonly clientMessage: string,
+  ) {
+    super(message);
+    this.name = "MatchSaveError";
+  }
+}
+
 async function recordMatch(env: Env, state: RoomState) {
-  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
-    throw new Error("Supabase Worker secrets are not configured.");
+  const supabaseUrl = getSupabaseUrl(env);
+  if (!supabaseUrl) {
+    throw new MatchSaveError(
+      "Supabase URL is not configured.",
+      "Match saving is not configured. Set SUPABASE_URL or NEXT_PUBLIC_SUPABASE_URL in the Worker.",
+    );
+  }
+  if (!env.SUPABASE_SERVICE_ROLE_KEY) {
+    throw new MatchSaveError(
+      "SUPABASE_SERVICE_ROLE_KEY is not configured.",
+      "Match saving is not configured. Set SUPABASE_SERVICE_ROLE_KEY as a Cloudflare Worker secret.",
+    );
   }
 
   const players = Object.values(state.players);
   const eligiblePlayers = players.filter((player) => player.userId);
   if (eligiblePlayers.length === 0) {
-    throw new Error("No authenticated players are available to record.");
+    throw new MatchSaveError(
+      "No authenticated players are available to record.",
+      "No signed-in players are in this room. Sign in before joining, or enable Supabase Anonymous Sign-Ins to save matches to the leaderboard. Guest play still works.",
+    );
   }
 
   const maxScore = Math.max(...eligiblePlayers.map((player) => player.score));
@@ -1096,7 +1131,7 @@ async function recordMatch(env: Env, state: RoomState) {
   const winner = maxScore > 0 && winners.length === 1 ? winners[0] : undefined;
 
   const response = await fetch(
-    `${env.SUPABASE_URL}/rest/v1/rpc/record_game_match`,
+    `${supabaseUrl}/rest/v1/rpc/record_game_match`,
     {
       method: "POST",
       headers: {
@@ -1121,8 +1156,38 @@ async function recordMatch(env: Env, state: RoomState) {
   );
 
   if (!response.ok) {
-    throw new Error(
-      `Supabase returned ${response.status}: ${await response.text()}`
+    const responseBody = await response.text();
+    const diagnostic = `Supabase returned ${response.status}: ${responseBody}`;
+    if (
+      response.status === 404 ||
+      /PGRST202|record_game_match|function .* does not exist/i.test(
+        responseBody,
+      )
+    ) {
+      throw new MatchSaveError(
+        diagnostic,
+        "Supabase match-saving functions are missing. Apply the match and game-type migrations, then retry.",
+      );
+    }
+    if (response.status === 401 || response.status === 403) {
+      throw new MatchSaveError(
+        diagnostic,
+        "Supabase rejected the Worker key. Verify SUPABASE_SERVICE_ROLE_KEY in Cloudflare Worker secrets.",
+      );
+    }
+    if (
+      /Unsupported game type|game_matches_game_type_check|23514/i.test(
+        responseBody,
+      )
+    ) {
+      throw new MatchSaveError(
+        diagnostic,
+        "This game is not enabled for match saving yet. Apply the latest game-type migration in Supabase.",
+      );
+    }
+    throw new MatchSaveError(
+      diagnostic,
+      "Supabase rejected this match. Confirm the database migrations are applied and check the Worker logs.",
     );
   }
 }

@@ -80,7 +80,7 @@ export function AvatarPicker({
       </button>
       {open && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-indigo-950/50 p-3 sm:items-center"
+          className="fixed inset-0 z-[80] flex items-end justify-center bg-indigo-950/50 p-3 sm:items-center"
           onClick={() => setOpen(false)}
         >
           <section

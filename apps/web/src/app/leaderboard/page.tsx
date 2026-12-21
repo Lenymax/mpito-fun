@@ -113,7 +113,7 @@ export default function LeaderboardPage() {
 
   return (
     <>
-      <main className="mx-auto min-h-screen max-w-md px-5 py-8">
+      <main className="mx-auto min-h-screen max-w-md px-5 pt-8 pb-32">
       <div className="mb-6 flex items-center justify-between">
         <Link
           href="/"
@@ -238,7 +238,7 @@ export default function LeaderboardPage() {
       </main>
       <Link
         href="/leaderboard"
-        className="btn-toy mx-auto mt-4 flex max-w-md items-center justify-center gap-2 bg-pink-200 py-3 text-xs"
+        className="btn-toy mx-auto mt-4 mb-28 flex max-w-md items-center justify-center gap-2 bg-pink-200 py-3 text-xs"
       >
         <Trophy className="h-4 w-4 text-amber-600" />
         View Regional, National &amp; Global Leaderboards

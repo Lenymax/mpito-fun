@@ -5,10 +5,10 @@ import {
   useCallback,
   useContext,
   useRef,
-  useState,
   type ReactNode,
 } from "react";
 import { Volume2, VolumeX } from "lucide-react";
+import { useSettings } from "@/lib/settings";
 
 type Sound = "pop" | "ding" | "win";
 
@@ -21,12 +21,12 @@ interface SoundContextValue {
 const SoundContext = createContext<SoundContextValue | null>(null);
 
 export function SoundEffectsProvider({ children }: { children: ReactNode }) {
-  const [enabled, setEnabled] = useState(false);
+  const { settings, updateSetting } = useSettings();
   const audioContext = useRef<AudioContext | null>(null);
 
   const play = useCallback(
     (sound: Sound) => {
-      if (!enabled) return;
+      if (!settings.soundEnabled || settings.volume <= 0) return;
       const context = audioContext.current;
       if (!context || context.state !== "running") return;
 
@@ -44,7 +44,10 @@ export function SoundEffectsProvider({ children }: { children: ReactNode }) {
         oscillator.type = "sine";
         oscillator.frequency.setValueAtTime(frequency, start);
         gain.gain.setValueAtTime(0.0001, start);
-        gain.gain.exponentialRampToValueAtTime(0.12, start + 0.015);
+        gain.gain.exponentialRampToValueAtTime(
+          0.12 * (settings.volume / 100),
+          start + 0.015,
+        );
         gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.22);
         oscillator.connect(gain);
         gain.connect(context.destination);
@@ -52,25 +55,28 @@ export function SoundEffectsProvider({ children }: { children: ReactNode }) {
         oscillator.stop(start + 0.23);
       });
     },
-    [enabled],
+    [settings.soundEnabled, settings.volume],
   );
 
   const toggle = useCallback(() => {
-    const nextEnabled = !enabled;
+    const nextEnabled = !settings.soundEnabled;
     if (nextEnabled) {
       const AudioContextConstructor =
         window.AudioContext ||
         (window as Window & { webkitAudioContext?: typeof AudioContext })
           .webkitAudioContext;
-      if (!AudioContextConstructor) return;
-      audioContext.current ??= new AudioContextConstructor();
-      void audioContext.current.resume();
+      if (AudioContextConstructor) {
+        audioContext.current ??= new AudioContextConstructor();
+        void audioContext.current.resume();
+      }
     }
-    setEnabled(nextEnabled);
-  }, [enabled]);
+    updateSetting("soundEnabled", nextEnabled);
+  }, [settings.soundEnabled, updateSetting]);
 
   return (
-    <SoundContext.Provider value={{ enabled, play, toggle }}>
+    <SoundContext.Provider
+      value={{ enabled: settings.soundEnabled, play, toggle }}
+    >
       {children}
     </SoundContext.Provider>
   );

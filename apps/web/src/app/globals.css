@@ -10,6 +10,33 @@ body {
   padding-bottom: env(safe-area-inset-bottom);
 }
 
+html.large-text {
+  font-size: 112.5%;
+}
+
+html.high-contrast body {
+  background-color: #ffffff;
+  color: #111111;
+}
+
+html.high-contrast .toy-card,
+html.high-contrast .btn-toy {
+  border-color: #000000;
+}
+
+html.high-contrast .toy-card {
+  box-shadow: 0 7px 0 #000000;
+}
+
+html.high-contrast .btn-toy {
+  color: #111111;
+  box-shadow: 0 6px 0 #000000;
+}
+
+html.high-contrast :is(.toy-card, .btn-toy) :is(p, span, label, h1, h2, h3, a) {
+  color: #111111 !important;
+}
+
 button,
 input,
 select,
@@ -141,6 +168,28 @@ html[data-accent="ocean"] body {
 @keyframes wheel-spin {
   to {
     transform: rotate(var(--wheel-stop));
+  }
+}
+
+@keyframes play-card-flip {
+  from {
+    opacity: 0.5;
+    transform: perspective(900px) rotateY(80deg);
+  }
+  to {
+    opacity: 1;
+    transform: perspective(900px) rotateY(0);
+  }
+}
+
+@keyframes play-card-slide {
+  from {
+    opacity: 0;
+    transform: translateX(1rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
   }
 }
 

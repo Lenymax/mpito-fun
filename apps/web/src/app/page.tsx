@@ -57,7 +57,7 @@ export default function HomePage() {
   };
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-5 py-8">
+    <main className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-5 pt-8 pb-32">
       <header className="mb-6 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="flex h-14 w-14 items-center justify-center rounded-2xl border-4 border-indigo-900 bg-violet-300 text-indigo-950 shadow-[0_5px_0_#21164a]">
@@ -84,18 +84,17 @@ export default function HomePage() {
       <section className="toy-card mb-4 bg-sky-200 p-5 text-center">
         <div className="mb-2 flex items-center justify-center gap-2">
           <Smartphone className="h-5 w-5" />
-          <h2 className="font-black">Everyone together, one phone</h2>
+          <h2 className="font-black">Choose how to play</h2>
         </div>
         <p className="mb-4 text-sm font-semibold text-indigo-800">
-          Add everyone&apos;s names, then pass the phone around for rotating
-          turns.
+          Pass one phone around or create a remote room for friends.
         </p>
         <Link
-          href="/party"
+          href="/play/setup"
           className="btn-toy flex w-full items-center justify-center gap-2 bg-fuchsia-300 px-4 py-3.5"
         >
           <Sparkles className="h-4 w-4" />
-          Play on One Phone
+          Start Game Setup
         </Link>
       </section>
 

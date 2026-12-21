@@ -16,6 +16,8 @@ in the Supabase SQL Editor, followed by
 [`supabase/migrations/202612210001_sync_game_match_types.sql`](./supabase/migrations/202612210001_sync_game_match_types.sql).
 Then run
 [`supabase/migrations/202612210002_add_profile_leaderboard_security.sql`](./supabase/migrations/202612210002_add_profile_leaderboard_security.sql).
+Then run
+[`supabase/migrations/202612210003_add_store_purchases.sql`](./supabase/migrations/202612210003_add_store_purchases.sql).
 Run any migrations not yet applied in that order after the base tables exist.
 They add the service-only match and coin RPCs, create profiles for new and
 existing Auth users, expose read-only leaderboard views, and enable
@@ -24,6 +26,8 @@ every shipped game in saved matches; without it, Luna Basic, Spicy Truth or
 Dare, and Charades matches cannot be saved. Daily account spins verify the
 Supabase access token, award a server-selected reward, and enforce a 24-hour
 per-user cooldown in a Durable Object; guest spins are limited in the browser.
+The store migration adds authenticated, atomic coin purchases and a private
+owned-item list for the web store.
 
 Luna Basic and the age-confirmed Spicy 18+ prompt set are available in preview.
 Payment checkout and server-side paid-entitlement enforcement are not
@@ -33,7 +37,7 @@ and age validation are implemented.
 
 ### 2. Configure Supabase Auth (optional)
 
-The **Pass-and-Play** mode at `/party` runs on one device and does not require
+The **Pass & Play** mode at `/play/setup` runs on one device and does not require
 Supabase Auth or player accounts. The home screen's **Sign in** control uses
 email magic links for both account creation and sign-in. Enable the **Email**
 provider in Supabase Authentication, configure the project's Site URL, and
@@ -109,6 +113,12 @@ and expect `mpito-realtime ok`. Then create a room, play a round, and use
 Auth) players are added to `match_participants`; their scores and wins update
 their leaderboard profile. Guest-only sessions without Supabase configuration
 can still play, but are not added to the Supabase leaderboard.
+
+For match saving, at least one room player must have a valid Supabase session.
+If the room reports that no signed-in players are available, sign in before
+joining or enable Anonymous Sign-Ins. If Supabase rejects the match, confirm
+the match/game-type migrations above are applied and that the Worker has
+`SUPABASE_SERVICE_ROLE_KEY` configured.
 
 The current game clients initiate score actions, so this is suitable for a
 casual MVP, not prizes or cheat-resistant competitive rankings. Enforce game

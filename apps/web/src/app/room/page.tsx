@@ -14,6 +14,8 @@ import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { SoundEffectsToggle, useSoundEffects } from "@/components/SoundEffects";
 import { getSavedAvatar } from "@/components/AvatarPicker";
 import { getSupabase, isSupabaseConfigured } from "@/lib/supabase";
+import { TOD_DECKS, type DeckId } from "@/lib/tod-decks";
+import { useToast } from "@/components/ToastProvider";
 
 interface Player {
   id: string;
@@ -95,6 +97,8 @@ function getGuestPlayerId(roomCode: string) {
 
 const isGameId = (value: string | null): value is (typeof GAMES)[number]["id"] =>
   GAMES.some((game) => game.id === value);
+const isDeckId = (value: string | null): value is DeckId =>
+  TOD_DECKS.some((deck) => deck.id === value);
 
 function RoomClient() {
   const searchParams = useSearchParams();
@@ -102,7 +106,9 @@ function RoomClient() {
   const playerName = searchParams.get("name") || "Guest";
   const avatarParam = searchParams.get("avatar");
   const requestedGame = searchParams.get("game");
+  const requestedDeck = searchParams.get("deck");
   const { play } = useSoundEffects();
+  const { showToast } = useToast();
 
   const [roomState, setRoomState] = useState<RoomState | null>(null);
   const [playerId, setPlayerId] = useState("");
@@ -117,6 +123,7 @@ function RoomClient() {
   const [inviteError, setInviteError] = useState<string | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const lastWinnerRef = useRef<string | null>(null);
+  const lastTurnRef = useRef<{ gameType: string; playerId: string } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -127,6 +134,7 @@ function RoomClient() {
     let stableTimer: number | undefined;
     let reconnectAttempts = 0;
     let autoSelected = false;
+    let autoDeckSelected = false;
 
     async function connect() {
       if (cancelled) return;
@@ -273,12 +281,38 @@ function RoomClient() {
               setStatus("error");
               setConnectionError(message);
             } else if (data.type === "ACTION_ERROR") {
-              setMatchError(data.message || "The action could not be completed.");
+              const message =
+                data.message || "The action could not be completed.";
+              setMatchError(message);
+              showToast(message, "error");
             } else if (data.type === "MATCH_SAVED") {
               setMatchError(null);
               setMatchMessage("Match saved to your leaderboard profile.");
+              showToast("Match saved to your leaderboard profile.");
             } else if (data.type === "STATE_SYNC") {
-              setRoomState(data.state);
+              const nextState = data.state as RoomState;
+              const activePlayerId =
+                nextState.turnOrder[nextState.currentTurnIndex];
+              const previousTurn = lastTurnRef.current;
+              if (
+                previousTurn &&
+                previousTurn.gameType === nextState.gameType &&
+                activePlayerId &&
+                previousTurn.playerId !== activePlayerId
+              ) {
+                showToast(
+                  `Up next: ${nextState.players[activePlayerId]?.name || "next player"}.`,
+                  "info",
+                );
+              }
+              lastTurnRef.current =
+                activePlayerId && nextState.gameType !== "lobby"
+                  ? {
+                      gameType: nextState.gameType,
+                      playerId: activePlayerId,
+                    }
+                  : null;
+              setRoomState(nextState);
               const localId =
                 typeof data.playerId === "string" ? data.playerId : id;
               if (
@@ -292,6 +326,29 @@ function RoomClient() {
                   JSON.stringify({
                     type: "SELECT_GAME",
                     payload: { gameType: requestedGame },
+                  })
+                );
+              }
+              if (
+                !autoDeckSelected &&
+                isDeckId(requestedDeck) &&
+                (data.state?.gameType === "truth-or-dare" ||
+                  data.state?.gameType === "spicy-truth-or-dare") &&
+                data.state?.players?.[localId]?.isHost &&
+                data.state?.roundData?.deckId !== requestedDeck
+              ) {
+                autoDeckSelected = true;
+                ws.send(
+                  JSON.stringify({
+                    type: "SET_ROUND_DATA",
+                    payload: {
+                      roundData: {
+                        deckId: requestedDeck,
+                        mode: "",
+                        prompt: "",
+                        usedPromptIds: {},
+                      },
+                    },
                   })
                 );
               }
@@ -337,7 +394,14 @@ function RoomClient() {
       activeSocket?.close();
       wsRef.current = null;
     };
-  }, [roomCode, playerName, avatarParam, requestedGame]);
+  }, [
+    roomCode,
+    playerName,
+    avatarParam,
+    requestedGame,
+    requestedDeck,
+    showToast,
+  ]);
 
   const sendAction = (type: string, payload?: Record<string, unknown>) => {
     if (type === "END_MATCH") {

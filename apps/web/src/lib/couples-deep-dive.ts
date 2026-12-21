@@ -1,0 +1,22 @@
+export const COUPLES_DEEP_DIVE_CARDS = [
+  "What tiny thing does your partner do that always makes you smile?",
+  "Describe your ideal low-key date night together.",
+  "What song would make a great soundtrack for your relationship?",
+  "Which shared memory would you happily relive for one day?",
+  "What is one new hobby you would enjoy trying together?",
+  "Who is more likely to plan a surprise?",
+  "What meal do you most enjoy sharing?",
+  "Name one quality in your partner that you admire.",
+  "What place would you both love to visit again?",
+  "Who is more likely to laugh at the wrong moment?",
+  "What is your favorite little tradition as a couple?",
+  "Describe your partner using three kind words.",
+  "Who is quicker to suggest ordering dessert?",
+  "What would your perfect weekend morning look like?",
+  "What is one thing you have learned from each other?",
+  "Pick a fun nickname for your next shared adventure.",
+].map((text, index) => ({
+  id: `couples-deep-dive-${index + 1}`,
+  type: "truth" as const,
+  text,
+}));
