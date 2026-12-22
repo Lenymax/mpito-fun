@@ -76,29 +76,7 @@ export function TruthOrDareView({
   }, [deckId, selectedDeck.isAdult, ageConfirmed]);
 
   const choose = (type: "truth" | "dare") => {
-    if (!loadedDeck) return;
-    const key = `${deckId}:${type}`;
-    const used = usedPromptIds[key] || [];
-    let remaining = (type === "truth" ? loadedDeck.truths : loadedDeck.dares)
-      .concat(customCards.filter((card) => card.id.startsWith(`${type}-custom-`)))
-      .filter((card) => !used.includes(card.id));
-    const nextUsed = remaining.length === 0 ? [] : [...used];
-    if (remaining.length === 0) {
-      remaining = (type === "truth" ? loadedDeck.truths : loadedDeck.dares)
-        .concat(customCards.filter((card) => card.id.startsWith(`${type}-custom-`)));
-    }
-    const card = remaining[Math.floor(Math.random() * remaining.length)];
-    if (!card) return;
-
-    onAction("SET_ROUND_DATA", {
-      roundData: {
-        deckId,
-        mode: type,
-        prompt: card.text,
-        promptId: card.id,
-        usedPromptIds: { ...usedPromptIds, [key]: [...nextUsed, card.id] },
-      },
-    });
+    onAction("DRAW_CARD", { mode: type });
   };
 
   const completeTurn = (awardPoint: boolean) => {
@@ -109,18 +87,13 @@ export function TruthOrDareView({
     event.preventDefault();
     const text = customText.trim();
     if (!text) return;
-    const newCard = {
-      id: `${customType}-custom-${crypto.randomUUID()}`,
-      text,
-    };
-    onAction("SET_ROUND_DATA", {
-      roundData: { customCards: [...customCards, newCard] },
-    });
+    onAction("ADD_CUSTOM_CARD", { mode: customType, text });
     setCustomText("");
   };
 
   const confirmAge = () => {
     window.sessionStorage.setItem("mpito-tod-18-consent", "confirmed");
+    onAction("CONSENT_18", { consented: true });
     setAgeConfirmed(true);
   };
 
@@ -151,9 +124,7 @@ export function TruthOrDareView({
           <button
             type="button"
             onClick={() =>
-              onAction("SET_ROUND_DATA", {
-                roundData: { deckId: "family", mode: "", prompt: "" },
-              })
+              onAction("SELECT_TOD_DECK", { deckId: "family" })
             }
             className="btn-toy w-full bg-white py-2.5 text-xs"
           >
@@ -184,11 +155,7 @@ export function TruthOrDareView({
             <button
               key={deck.id}
               type="button"
-              onClick={() =>
-                onAction("SET_ROUND_DATA", {
-                  roundData: { deckId: deck.id, mode: "", prompt: "" },
-                })
-              }
+              onClick={() => onAction("SELECT_TOD_DECK", { deckId: deck.id })}
               className={`btn-toy flex min-h-14 items-center justify-center gap-1.5 px-2 py-2 text-sm ${
                 deck.id === deckId ? deck.color : "bg-white"
               }`}

@@ -5,6 +5,8 @@ workers_dev = true
 
 [vars]
 NEXT_PUBLIC_SUPABASE_URL = "https://hpafvrliqpfbhirgscae.supabase.co"
+ALLOWED_ORIGINS = "https://mpito-fun.pages.dev,http://localhost:3000"
+NODE_ENV = "production"
 
 [durable_objects]
 bindings = [

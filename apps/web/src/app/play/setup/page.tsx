@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight, Smartphone, Users, Wifi } from "lucide-react";
 import { AVATAR_OPTIONS } from "@/components/AvatarPicker";
 import { useToast } from "@/components/ToastProvider";
+import { generateRoomCode } from "@mpito/game-engines";
 import {
   PLAY_CATEGORIES,
   PLAY_SETUP_KEY,
@@ -22,13 +23,6 @@ function createPlayer(index: number): PlayPlayer {
     name: `Player ${index + 1}`,
     avatar: AVATAR_OPTIONS[index % AVATAR_OPTIONS.length],
   };
-}
-
-function generateRoomCode() {
-  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  return Array.from({ length: 4 }, () =>
-    chars[Math.floor(Math.random() * chars.length)],
-  ).join("");
 }
 
 export default function PlaySetupPage() {

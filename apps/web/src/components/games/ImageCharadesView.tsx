@@ -101,26 +101,7 @@ export function ImageCharadesView({
   }, []);
 
   const startTurn = () => {
-    const used = (roundData.usedCardIds as string[]) || [];
-    let remaining = CHARADES_CARDS.filter((entry) => !used.includes(entry.id));
-    const nextUsed = remaining.length ? [...used] : [];
-    if (!remaining.length) remaining = CHARADES_CARDS;
-    const next = remaining[Math.floor(Math.random() * remaining.length)];
-    onAction("SET_ROUND_DATA", {
-      roundData: {
-        cardId: next.id,
-        answer: next.answer,
-        category: next.category,
-        difficulty: next.difficulty,
-        visualType: next.visualType,
-        altWords: next.altWords || [],
-        actorId: activePlayerId,
-        usedCardIds: [...nextUsed, next.id],
-        endsAt: Date.now() + 60_000,
-        solved: false,
-        timeUp: false,
-      },
-    });
+    onAction("START_CHARADES_TURN");
   };
 
   const submitGuess = (event: React.FormEvent) => {
@@ -132,9 +113,7 @@ export function ImageCharadesView({
   };
 
   const nextTurn = () => {
-    onAction("NEXT_TURN", {
-      roundData: { usedCardIds: (roundData.usedCardIds as string[]) || [] },
-    });
+    onAction("NEXT_TURN");
   };
 
   const timePercent = Math.min(100, (secondsLeft / 60) * 100);

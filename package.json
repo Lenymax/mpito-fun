@@ -13,6 +13,10 @@
   "scripts": {
     "dev:realtime": "npm --workspace=apps/realtime run dev",
     "dev:web": "npm --workspace=apps/web run dev",
-    "deploy:realtime": "npm --workspace=apps/realtime run deploy"
+    "deploy:realtime": "npm --workspace=apps/realtime run deploy",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "vitest": "^3.2.4"
   }
 }

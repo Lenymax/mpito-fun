@@ -14,6 +14,7 @@ import { DailyWheelModal } from "@/components/DailyWheelModal";
 import { SoundEffectsToggle } from "@/components/SoundEffects";
 import { TermsGateModal } from "@/components/TermsGateModal";
 import { getSupabase } from "@/lib/supabase";
+import { generateRoomCode } from "@mpito/game-engines";
 
 const QUICK_GAMES = [
   { id: "truth-or-dare", label: "Truth or Dare", emoji: "🎲" },
@@ -23,13 +24,6 @@ const QUICK_GAMES = [
   { id: "couples-sync", label: "Couples Sync", emoji: "💞" },
   { id: "charades", label: "Image Charades", emoji: "🎭" },
 ];
-
-function generateRoomCode() {
-  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  return Array.from({ length: 4 }, () =>
-    chars[Math.floor(Math.random() * chars.length)]
-  ).join("");
-}
 
 export default function HomePage() {
   const router = useRouter();
@@ -94,7 +88,7 @@ export default function HomePage() {
   const handleJoinRoom = (event: React.FormEvent) => {
     event.preventDefault();
     const cleanCode = joinCode.trim().toUpperCase();
-    if (cleanCode.length < 4) return;
+    if (!/^[A-Z0-9]{6}$/.test(cleanCode)) return;
     router.push(roomUrl(cleanCode, name.trim() || "Guest"));
   };
 
@@ -177,7 +171,7 @@ export default function HomePage() {
         <form onSubmit={handleJoinRoom} className="flex gap-2">
           <input
             type="text"
-            maxLength={8}
+            maxLength={6}
             aria-label="Room code"
             placeholder="ROOM CODE"
             value={joinCode}

@@ -93,4 +93,4 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy apps/web/out --project-name=mpito-fun
+          command: pages deploy apps/web/out --project-name=mpito-fun --branch=main

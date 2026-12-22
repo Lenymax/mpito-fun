@@ -1,4 +1,15 @@
 import { DurableObject } from "cloudflare:workers";
+import {
+  CHARADES_CARDS,
+  hashReconnectToken,
+  isValidCustomCard,
+  isValidMessageSize,
+  isValidRoomCode,
+  resolvePublicPlayerId,
+  SERVER_TOD_DECKS,
+  TOD_DECKS,
+  type DeckId,
+} from "@mpito/game-engines";
 
 export interface Env {
   GAME_ROOM: DurableObjectNamespace<GameRoom>;
@@ -6,6 +17,8 @@ export interface Env {
   SUPABASE_URL?: string;
   NEXT_PUBLIC_SUPABASE_URL?: string;
   SUPABASE_SERVICE_ROLE_KEY?: string;
+  ALLOWED_ORIGINS?: string;
+  NODE_ENV?: string;
 }
 
 interface Player {
@@ -16,6 +29,8 @@ interface Player {
   score: number;
   streak: number;
   isHost: boolean;
+  consented18?: boolean;
+  reconnectTokenHash?: string;
 }
 
 interface RoomState {
@@ -39,6 +54,7 @@ interface RoomState {
   roundData: Record<string, unknown>;
   matchId?: string | null;
   matchRecorded?: boolean;
+  roomLocked?: boolean;
 }
 
 interface SocketAttachment {
@@ -47,6 +63,7 @@ interface SocketAttachment {
   playerName: string;
   avatar?: string;
   authenticated?: boolean;
+  reconnectToken?: string;
 }
 
 const AVATARS = [
@@ -75,9 +92,21 @@ const COUPLES_PROMPTS = [
   "Who is better at keeping a straight face during an inside joke?",
   "What snack do we always end up sharing (even if one of us says we don't want any)?",
 ];
+const LUNA_BASIC_PROMPTS = [
+  "What is a small win you would celebrate tonight?",
+  "Which childhood song could you still sing from memory?",
+  "What ordinary thing makes a day feel special?",
+  "If you could learn one skill instantly, what would it be?",
+];
 
 function normalizeAnswer(value: string) {
   return value.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+function generateReconnectToken(): string {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 function matchesAnswer(guess: string, answer: string) {
@@ -113,10 +142,10 @@ function matchesAnswer(guess: string, answer: string) {
   return differences + (left.length - leftIndex) + (right.length - rightIndex) <= 1;
 }
 
-function corsHeaders(request: Request) {
+function corsHeaders(request: Request, env?: Env) {
   const headers = new Headers();
   const origin = request.headers.get("Origin");
-  if (origin && isAllowedOrigin(origin)) {
+  if (origin && isAllowedOrigin(origin, env)) {
     headers.set("Access-Control-Allow-Origin", origin);
     headers.append("Vary", "Origin");
   }
@@ -126,22 +155,25 @@ function corsHeaders(request: Request) {
   return headers;
 }
 
-function isAllowedOrigin(origin: string) {
+function isAllowedOrigin(origin: string, env?: Env) {
   try {
     const url = new URL(origin);
-    return (
-      url.origin === "https://mpito-fun.pages.dev" ||
-      (url.protocol === "https:" &&
-        url.hostname.endsWith(".app.github.dev")) ||
-      url.origin === "http://localhost:3000"
-    );
+    const configuredOrigins = env?.ALLOWED_ORIGINS
+      ?.split(",")
+      .map((value) => value.trim())
+      .filter(Boolean);
+    if (configuredOrigins?.includes(url.origin)) return true;
+    return env?.NODE_ENV !== "production" &&
+      (url.origin === "http://localhost:3000" ||
+        (url.protocol === "https:" &&
+          url.hostname.endsWith(".app.github.dev")));
   } catch {
     return false;
   }
 }
 
-function withCors(request: Request, response: Response) {
-  const headers = corsHeaders(request);
+function withCors(request: Request, response: Response, env?: Env) {
+  const headers = corsHeaders(request, env);
   response.headers.forEach((value, key) => {
     if (!headers.has(key)) headers.set(key, value);
   });
@@ -242,8 +274,8 @@ export default {
       );
     }
 
-    // Route: /room/:code (e.g., /room/MP42)
-    const match = url.pathname.match(/^\/room\/([A-Z0-9]{4,8})$/i);
+    // Route: /room/:code (exactly 6 characters)
+    const match = url.pathname.match(/^\/room\/([A-Z0-9]{6})$/i);
     if (!match) {
       return withCors(request, new Response("Mpito Fun Realtime: Use /room/<CODE>", {
         status: 404,
@@ -251,6 +283,13 @@ export default {
     }
 
     const roomCode = match[1].toUpperCase();
+    if (!isValidRoomCode(roomCode)) {
+      return withCors(request, new Response("Invalid room code", { status: 400 }), env);
+    }
+    if (request.headers.get("Upgrade") === "websocket" &&
+        !isAllowedOrigin(request.headers.get("Origin") || "", env)) {
+      return new Response("Origin not allowed", { status: 403 });
+    }
     const id = env.GAME_ROOM.idFromName(roomCode);
     const stub = env.GAME_ROOM.get(id);
 
@@ -263,6 +302,7 @@ export default {
 
 export class GameRoom extends DurableObject<Env> {
   private state: RoomState | null = null;
+  private socketRateLimits = new WeakMap<WebSocket, { start: number; count: number }>();
 
   async fetch(request: Request): Promise<Response> {
     if (request.headers.get("Upgrade") !== "websocket") {
@@ -277,12 +317,8 @@ export class GameRoom extends DurableObject<Env> {
     const avatar = AVATARS.includes(requestedAvatar || "")
       ? requestedAvatar!
       : AVATARS[0];
-    const requestedPlayerId = url.searchParams.get("playerId") || "";
-    const playerId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-      requestedPlayerId
-    )
-      ? requestedPlayerId
-      : crypto.randomUUID();
+    const playerId = crypto.randomUUID();
+    const reconnectToken = generateReconnectToken();
 
     await this.ensureState(roomCode);
 
@@ -294,6 +330,7 @@ export class GameRoom extends DurableObject<Env> {
       playerName,
       avatar,
       authenticated: false,
+      reconnectToken,
     } satisfies SocketAttachment);
     this.ctx.acceptWebSocket(server);
 
@@ -302,12 +339,42 @@ export class GameRoom extends DurableObject<Env> {
 
   async webSocketMessage(ws: WebSocket, rawMessage: string | ArrayBuffer) {
     if (typeof rawMessage !== "string") return;
+    if (!isValidMessageSize(rawMessage)) {
+      ws.close(1009, "Message too large");
+      return;
+    }
+    const now = Date.now();
+    const rate = this.socketRateLimits.get(ws);
+    if (!rate || now - rate.start >= 10_000) {
+      this.socketRateLimits.set(ws, { start: now, count: 1 });
+    } else {
+      rate.count += 1;
+      if (rate.count > 30) {
+        ws.close(1008, "Rate limit exceeded");
+        return;
+      }
+    }
     await this.ensureState("ROOM");
 
     let msg: { type: string; payload?: Record<string, unknown> };
     try {
-      msg = JSON.parse(rawMessage);
+      const parsed: unknown = JSON.parse(rawMessage);
+      if (
+        typeof parsed !== "object" ||
+        parsed === null ||
+        !("type" in parsed) ||
+        typeof parsed.type !== "string" ||
+        ("payload" in parsed &&
+          (typeof parsed.payload !== "object" ||
+            parsed.payload === null ||
+            Array.isArray(parsed.payload)))
+      ) {
+        ws.close(1008, "Invalid message");
+        return;
+      }
+      msg = parsed as { type: string; payload?: Record<string, unknown> };
     } catch {
+      ws.close(1008, "Invalid JSON");
       return;
     }
 
@@ -338,14 +405,22 @@ export class GameRoom extends DurableObject<Env> {
         if (game) {
           this.state!.gameType = game;
           this.state!.roundData = {};
+          if (game === "luna-basic") {
+            this.state!.roundData = {
+              prompt:
+                LUNA_BASIC_PROMPTS[
+                  Math.floor(Math.random() * LUNA_BASIC_PROMPTS.length)
+                ],
+            };
+          }
           this.state!.currentTurnIndex = 0;
           this.state!.turnEndsAt =
-            game === "charades"
+            game === "charades" || game === "couples-sync"
               ? undefined
               : Date.now() + TURN_DURATION_MS;
           this.state!.matchId = null;
           this.state!.matchRecorded = false;
-          if (game === "charades") {
+          if (game === "charades" || game === "couples-sync") {
             await this.ctx.storage.deleteAlarm();
           } else {
             await this.ctx.storage.setAlarm(this.state!.turnEndsAt!);
@@ -462,6 +537,7 @@ export class GameRoom extends DurableObject<Env> {
           typeof round.word !== "string" ||
           round.winnerName ||
           !hint ||
+          normalizeAnswer(hint).includes(normalizeAnswer(round.word)) ||
           hints.length >= 12 ||
           (this.state!.turnEndsAt !== undefined &&
             this.state!.turnEndsAt <= Date.now())
@@ -539,38 +615,150 @@ export class GameRoom extends DurableObject<Env> {
         break;
       }
 
-      case "SET_ROUND_DATA": {
-        const patch = msg.payload?.roundData as Record<string, unknown> | undefined;
+      case "CONSENT_18": {
+        if (msg.payload?.consented === true) player.consented18 = true;
+        break;
+      }
+
+      case "SELECT_TOD_DECK": {
+        const deckId = msg.payload?.deckId;
         if (
-          patch &&
-          this.state!.gameType !== "couples-sync" &&
-          this.state!.gameType !== "hint-rush"
+          !player.isHost ||
+          !TOD_DECKS.some((deck) => deck.id === deckId) ||
+          (this.state!.gameType !== "truth-or-dare" &&
+            this.state!.gameType !== "spicy-truth-or-dare")
         ) {
-          if (
-            this.state!.gameType === "charades" &&
-            "cardId" in patch &&
-            (this.state!.turnOrder[this.state!.currentTurnIndex] !== meta.playerId ||
-              typeof patch.cardId !== "string" ||
-              typeof patch.answer !== "string" ||
-              patch.actorId !== meta.playerId)
-          ) {
-            return;
-          }
-          const safePatch = { ...patch };
-          delete safePatch.finished;
-          if (this.state!.gameType === "charades" && "cardId" in safePatch) {
-            safePatch.endsAt = Date.now() + CHARADES_TURN_DURATION_MS;
-          }
-          this.state!.roundData = { ...this.state!.roundData, ...safePatch };
-          if (
-            this.state!.gameType === "charades" &&
-            typeof safePatch.endsAt === "number" &&
-            Number.isFinite(safePatch.endsAt)
-          ) {
-            this.state!.turnEndsAt = safePatch.endsAt;
-            await this.ctx.storage.setAlarm(safePatch.endsAt);
-          }
+          return;
         }
+        if (
+          deckId === "spicy18" &&
+          Object.values(this.state!.players).some((candidate) => !candidate.consented18)
+        ) {
+          ws.send(JSON.stringify({
+            type: "ACTION_ERROR",
+            message: "Every player must consent before the 18+ deck can be used.",
+          }));
+          return;
+        }
+        this.state!.roundData = {
+          deckId,
+          mode: "",
+          prompt: "",
+          usedPromptIds: {},
+          customCards: [],
+        };
+        break;
+      }
+
+      case "DRAW_CARD": {
+        const deckId = this.state!.roundData.deckId as DeckId | undefined;
+        const mode = msg.payload?.mode;
+        const activePlayerId =
+          this.state!.turnOrder[this.state!.currentTurnIndex];
+        if (
+          (this.state!.gameType !== "truth-or-dare" &&
+            this.state!.gameType !== "spicy-truth-or-dare") ||
+          (!player.isHost && activePlayerId !== meta.playerId) ||
+          !deckId ||
+          (mode !== "truth" && mode !== "dare")
+        ) {
+          return;
+        }
+        if (
+          deckId === "spicy18" &&
+          Object.values(this.state!.players).some((candidate) => !candidate.consented18)
+        ) {
+          return;
+        }
+        const deck = SERVER_TOD_DECKS[deckId];
+        const cards = mode === "truth" ? deck.truths : deck.dares;
+        const customCards = Array.isArray(this.state!.roundData.customCards)
+          ? this.state!.roundData.customCards
+          : [];
+        const validCustom = customCards.filter(
+          (card): card is { id: string; text: string } =>
+            typeof card === "object" &&
+            card !== null &&
+            typeof (card as { id?: unknown }).id === "string" &&
+            typeof (card as { text?: unknown }).text === "string"
+        );
+        const pool = [
+          ...cards,
+          ...validCustom.filter((card) => card.id.startsWith(`${mode}-custom-`)),
+        ];
+        const card = pool[Math.floor(Math.random() * pool.length)];
+        if (!card) return;
+        this.state!.roundData = {
+          ...this.state!.roundData,
+          mode,
+          prompt: card.text,
+          promptId: card.id,
+        };
+        this.state!.turnEndsAt = Date.now() + TURN_DURATION_MS;
+        await this.ctx.storage.setAlarm(this.state!.turnEndsAt);
+        break;
+      }
+
+      case "ADD_CUSTOM_CARD": {
+        const deckId = this.state!.roundData.deckId as DeckId | undefined;
+        const mode = msg.payload?.mode;
+        const text =
+          typeof msg.payload?.text === "string"
+            ? msg.payload.text.trim()
+            : "";
+        if (
+          (mode !== "truth" && mode !== "dare") ||
+          !isValidCustomCard(text) ||
+          !deckId ||
+          (this.state!.gameType !== "truth-or-dare" &&
+            this.state!.gameType !== "spicy-truth-or-dare")
+        ) {
+          return;
+        }
+        const cards = Array.isArray(this.state!.roundData.customCards)
+          ? this.state!.roundData.customCards
+          : [];
+        if (cards.length >= 20) return;
+        this.state!.roundData = {
+          ...this.state!.roundData,
+          customCards: [
+            ...cards,
+            { id: `${mode}-custom-${crypto.randomUUID()}`, text },
+          ],
+        };
+        break;
+      }
+
+      case "START_CHARADES_TURN": {
+        if (
+          this.state!.gameType !== "charades" ||
+          this.state!.turnOrder[this.state!.currentTurnIndex] !== meta.playerId
+        ) {
+          return;
+        }
+        const used = Array.isArray(this.state!.roundData.usedCardIds)
+          ? this.state!.roundData.usedCardIds.filter(
+              (id): id is string => typeof id === "string"
+            )
+          : [];
+        let pool = [...CHARADES_CARDS].filter((card) => !used.includes(card.id));
+        if (pool.length === 0) pool = [...CHARADES_CARDS];
+        const card = pool[Math.floor(Math.random() * pool.length)];
+        const endsAt = Date.now() + CHARADES_TURN_DURATION_MS;
+        this.state!.roundData = {
+          cardId: card.id,
+          answer: card.answer,
+          category: card.category,
+          difficulty: card.difficulty,
+          altWords: card.altWords || [],
+          actorId: meta.playerId,
+          usedCardIds: [...used, card.id],
+          endsAt,
+          solved: false,
+          timeUp: false,
+        };
+        this.state!.turnEndsAt = endsAt;
+        await this.ctx.storage.setAlarm(endsAt);
         break;
       }
 
@@ -666,6 +854,17 @@ export class GameRoom extends DurableObject<Env> {
       case "NEXT_TURN": {
         if (this.state!.roundData.finished) return;
         if (this.state!.gameType === "couples-sync") return;
+        const activePlayerId =
+          this.state!.turnOrder[this.state!.currentTurnIndex];
+        if (
+          (this.state!.gameType === "truth-or-dare" ||
+            this.state!.gameType === "spicy-truth-or-dare" ||
+            this.state!.gameType === "luna-basic") &&
+          !player.isHost &&
+          activePlayerId !== meta.playerId
+        ) {
+          return;
+        }
         if (
           this.state!.gameType === "hint-rush" &&
           (!this.state!.roundData.winnerName ||
@@ -698,12 +897,22 @@ export class GameRoom extends DurableObject<Env> {
         }
         if (this.state!.gameType === "hint-rush") {
           this.state!.roundData = {};
-        } else if (msg.payload?.roundData) {
-          const nextRoundData = {
-            ...(msg.payload.roundData as Record<string, unknown>),
+        } else if (
+          this.state!.gameType === "truth-or-dare" ||
+          this.state!.gameType === "spicy-truth-or-dare"
+        ) {
+          this.state!.roundData = {
+            deckId: this.state!.roundData.deckId,
+            usedPromptIds: this.state!.roundData.usedPromptIds || {},
+            customCards: this.state!.roundData.customCards || [],
           };
-          delete nextRoundData.finished;
-          this.state!.roundData = nextRoundData;
+        } else if (this.state!.gameType === "luna-basic") {
+          this.state!.roundData = {
+            prompt:
+              LUNA_BASIC_PROMPTS[
+                Math.floor(Math.random() * LUNA_BASIC_PROMPTS.length)
+              ],
+          };
         }
         break;
       }
@@ -779,6 +988,36 @@ export class GameRoom extends DurableObject<Env> {
         break;
       }
 
+      case "KICK_PLAYER": {
+        if (!player.isHost) return;
+        const targetId = msg.payload?.playerId;
+        if (
+          typeof targetId !== "string" ||
+          targetId === meta.playerId ||
+          !this.state!.players[targetId]
+        ) {
+          return;
+        }
+        delete this.state!.players[targetId];
+        this.state!.turnOrder = this.state!.turnOrder.filter((id) => id !== targetId);
+        if (this.state!.currentTurnIndex >= this.state!.turnOrder.length) {
+          this.state!.currentTurnIndex = 0;
+        }
+        for (const socket of this.ctx.getWebSockets()) {
+          const attachment = socket.deserializeAttachment() as SocketAttachment | null;
+          if (attachment?.playerId === targetId) {
+            socket.close(1000, "Kicked from room");
+          }
+        }
+        break;
+      }
+
+      case "LOCK_ROOM": {
+        if (!player.isHost) return;
+        this.state!.roomLocked = msg.payload?.locked === true;
+        break;
+      }
+
       case "PING": {
         ws.send(JSON.stringify({ type: "PONG" }));
         return;
@@ -845,6 +1084,15 @@ export class GameRoom extends DurableObject<Env> {
         (this.state!.currentTurnIndex + 1) % total;
       if (this.state!.gameType === "hint-rush") {
         this.state!.roundData = {};
+      } else if (
+        this.state!.gameType === "truth-or-dare" ||
+        this.state!.gameType === "spicy-truth-or-dare"
+      ) {
+        this.state!.roundData = {
+          deckId: this.state!.roundData.deckId,
+          usedPromptIds: this.state!.roundData.usedPromptIds || {},
+          customCards: this.state!.roundData.customCards || [],
+        };
       }
       this.state!.turnEndsAt = Date.now() + TURN_DURATION_MS;
       await this.ctx.storage.setAlarm(this.state!.turnEndsAt);
@@ -869,6 +1117,7 @@ export class GameRoom extends DurableObject<Env> {
       turnEndsAt: undefined,
       matchId: null,
       matchRecorded: false,
+      roomLocked: false,
     };
   }
 
@@ -916,7 +1165,58 @@ export class GameRoom extends DurableObject<Env> {
       }
     }
 
-    const playerId = userId || attachment?.playerId || crypto.randomUUID();
+    let playerId: string;
+    let reconnectToken: string | undefined;
+    if (userId) {
+      playerId = resolvePublicPlayerId(
+        Object.values(this.state!.players),
+        userId,
+        attachment?.playerId || crypto.randomUUID(),
+      );
+    } else {
+      const requestedPlayerId =
+        typeof msg.payload?.playerId === "string"
+          ? msg.payload.playerId
+          : undefined;
+      const presentedReconnectToken =
+        typeof msg.payload?.reconnectToken === "string"
+          ? msg.payload.reconnectToken
+          : attachment?.reconnectToken;
+      if (
+        requestedPlayerId &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestedPlayerId)
+      ) {
+        const existing = this.state!.players[requestedPlayerId];
+        if (existing?.reconnectTokenHash && presentedReconnectToken) {
+          if (existing.reconnectTokenHash !== await hashReconnectToken(presentedReconnectToken)) {
+            ws.close(1008, "Invalid reconnect token");
+            return;
+          }
+          playerId = requestedPlayerId;
+        } else {
+          ws.close(1008, "Invalid reconnect credentials");
+          return;
+        }
+      } else {
+        playerId = attachment?.playerId || crypto.randomUUID();
+      }
+      reconnectToken = generateReconnectToken();
+    }
+
+    if (
+      !this.state!.players[playerId] &&
+      Object.keys(this.state!.players).length >= 12
+    ) {
+      ws.close(1008, "Room is full");
+      return;
+    }
+    if (
+      this.state!.roomLocked &&
+      !this.state!.players[playerId]
+    ) {
+      ws.close(1008, "Room is locked");
+      return;
+    }
     const playerName = attachment?.playerName || "Guest";
     const avatar = AVATARS.includes(attachment?.avatar || "")
       ? attachment!.avatar!
@@ -929,6 +1229,7 @@ export class GameRoom extends DurableObject<Env> {
       avatar,
       authenticated: true,
     } satisfies SocketAttachment);
+    const existingPlayer = this.state!.players[playerId];
     this.state!.players[playerId] = {
       id: playerId,
       userId,
@@ -937,12 +1238,20 @@ export class GameRoom extends DurableObject<Env> {
       score: this.state!.players[playerId]?.score || 0,
       streak: this.state!.players[playerId]?.streak || 0,
       isHost: this.state!.players[playerId]?.isHost ?? isFirstPlayer,
+      reconnectTokenHash: reconnectToken
+        ? await hashReconnectToken(reconnectToken)
+        : undefined,
+      consented18: existingPlayer?.consented18,
     };
     if (!this.state!.turnOrder.includes(playerId)) {
       this.state!.turnOrder.push(playerId);
     }
 
-    ws.send(JSON.stringify({ type: "AUTH_OK", playerId }));
+    ws.send(JSON.stringify({
+      type: "AUTH_OK",
+      playerId,
+      reconnectToken,
+    }));
     await this.saveAndBroadcast();
   }
 
@@ -953,7 +1262,31 @@ export class GameRoom extends DurableObject<Env> {
       try {
         const attachment = socket.deserializeAttachment() as SocketAttachment | null;
         if (attachment?.authenticated !== true) continue;
-        const state = { ...this.state, roundData: { ...this.state.roundData } };
+        const publicPlayers: Record<string, {
+          id: string;
+          name: string;
+          avatar: string;
+          score: number;
+          streak: number;
+          isHost: boolean;
+          consented18?: boolean;
+        }> = {};
+        for (const [id, player] of Object.entries(this.state.players)) {
+          publicPlayers[id] = {
+            id: player.id,
+            name: player.name,
+            avatar: player.avatar,
+            score: player.score,
+            streak: player.streak,
+            isHost: player.isHost,
+            consented18: player.consented18,
+          };
+        }
+        const state = {
+          ...this.state,
+          players: publicPlayers,
+          roundData: { ...this.state.roundData },
+        };
         if (
           state.gameType === "charades" &&
           state.roundData.solved !== true &&
@@ -986,7 +1319,11 @@ export class GameRoom extends DurableObject<Env> {
         ) {
           delete state.roundData.word;
         }
-        socket.send(JSON.stringify({ type: "STATE_SYNC", state }));
+        socket.send(JSON.stringify({
+          type: "STATE_SYNC",
+          state,
+          playerId: attachment?.playerId,
+        }));
       } catch {
         // Ignore closed sockets
       }
