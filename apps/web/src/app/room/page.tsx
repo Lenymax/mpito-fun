@@ -53,10 +53,9 @@ const GAMES = [
 function buildWebSocketUrl(
   roomCode: string,
   name: string,
-  playerId: string,
   avatar: string
 ) {
-  const params = new URLSearchParams({ name, playerId, avatar });
+  const params = new URLSearchParams({ name, avatar });
   const envUrl = process.env.NEXT_PUBLIC_REALTIME_URL;
   if (envUrl) {
     const url = new URL(envUrl);
@@ -86,15 +85,6 @@ function buildWebSocketUrl(
   );
 }
 
-function getGuestPlayerId(roomCode: string) {
-  const key = `mpito_player_id_${roomCode}`;
-  const storedId = localStorage.getItem(key);
-  if (storedId) return storedId;
-
-  const id = crypto.randomUUID();
-  localStorage.setItem(key, id);
-  return id;
-}
 
 const isGameId = (value: string | null): value is (typeof GAMES)[number]["id"] =>
   GAMES.some((game) => game.id === value);
@@ -104,7 +94,8 @@ const isDeckId = (value: string | null): value is DeckId =>
 function RoomClient() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const roomCode = (searchParams.get("code") || "MP42").toUpperCase();
+  const rawRoomCode = (searchParams.get("code") || "").trim().toUpperCase();
+  const roomCode = /^[A-Z0-9]{6}$/.test(rawRoomCode) ? rawRoomCode : "";
   const playerName = searchParams.get("name") || "Guest";
   const avatarParam = searchParams.get("avatar");
   const requestedGame = searchParams.get("game");
@@ -131,6 +122,10 @@ function RoomClient() {
 
   useEffect(() => {
     leavingRef.current = false;
+    if (!roomCode) {
+      router.replace("/home");
+      return;
+    }
     let cancelled = false;
     let activeSocket: WebSocket | null = null;
     let reconnectTimer: number | undefined;
@@ -167,7 +162,8 @@ function RoomClient() {
 
       try {
         let accessToken: string | undefined;
-        let id: string;
+        let reconnectPlayerId: string | undefined;
+        let reconnectToken: string | undefined;
 
         if (isSupabaseConfigured) {
           const supabase = getSupabase();
@@ -181,7 +177,6 @@ function RoomClient() {
 
           const session = sessionData.session;
           if (session) {
-            id = session.user.id;
             accessToken = session.access_token;
           } else {
             const { data, error } = await supabase.auth.signInAnonymously({
@@ -193,28 +188,31 @@ function RoomClient() {
                 message.includes("anonymous") &&
                 message.includes("disabled")
               ) {
-                id = getGuestPlayerId(roomCode);
+                reconnectPlayerId =
+                  localStorage.getItem(`mpito_reconnect_id_${roomCode}`) || undefined;
+                reconnectToken =
+                  localStorage.getItem(`mpito_reconnect_token_${roomCode}`) || undefined;
               } else {
                 throw error;
               }
             } else if (data.session) {
-              id = data.session.user.id;
               accessToken = data.session.access_token;
             } else {
               throw new Error("Supabase did not return an authenticated session.");
             }
           }
         } else {
-          id = getGuestPlayerId(roomCode);
+          reconnectPlayerId =
+            localStorage.getItem(`mpito_reconnect_id_${roomCode}`) || undefined;
+          reconnectToken =
+            localStorage.getItem(`mpito_reconnect_token_${roomCode}`) || undefined;
         }
 
         if (cancelled || leavingRef.current) return;
-        localStorage.setItem(`mpito_player_id_${roomCode}`, id);
-        setPlayerId(id);
         const selectedAvatar =
           avatarParam || (typeof window !== "undefined" ? getSavedAvatar() : "🦁");
         const ws = new WebSocket(
-          buildWebSocketUrl(roomCode, playerName, id, selectedAvatar)
+          buildWebSocketUrl(roomCode, playerName, selectedAvatar)
         );
         activeSocket = ws;
         wsRef.current = ws;
@@ -246,7 +244,10 @@ function RoomClient() {
         };
 
         ws.onopen = () => {
-          ws.send(JSON.stringify({ type: "AUTH", payload: { accessToken } }));
+          ws.send(JSON.stringify({
+            type: "AUTH",
+            payload: { accessToken, playerId: reconnectPlayerId, reconnectToken },
+          }));
         };
         ws.onclose = () => {
           clearSocketTimers();
@@ -275,6 +276,13 @@ function RoomClient() {
               lastPongAt = Date.now();
             } else if (data.type === "AUTH_OK") {
               setPlayerId(data.playerId);
+              localStorage.setItem(`mpito_reconnect_id_${roomCode}`, data.playerId);
+              if (typeof data.reconnectToken === "string") {
+                localStorage.setItem(
+                  `mpito_reconnect_token_${roomCode}`,
+                  data.reconnectToken,
+                );
+              }
               setStatus("connected");
               setConnectionError(null);
               startHeartbeat();
@@ -319,7 +327,7 @@ function RoomClient() {
                   : null;
               setRoomState(nextState);
               const localId =
-                typeof data.playerId === "string" ? data.playerId : id;
+                typeof data.playerId === "string" ? data.playerId : playerId;
               if (
                 !autoSelected &&
                 isGameId(requestedGame) &&
@@ -345,15 +353,8 @@ function RoomClient() {
                 autoDeckSelected = true;
                 ws.send(
                   JSON.stringify({
-                    type: "SET_ROUND_DATA",
-                    payload: {
-                      roundData: {
-                        deckId: requestedDeck,
-                        mode: "",
-                        prompt: "",
-                        usedPromptIds: {},
-                      },
-                    },
+                    type: "SELECT_TOD_DECK",
+                    payload: { deckId: requestedDeck },
                   })
                 );
               }

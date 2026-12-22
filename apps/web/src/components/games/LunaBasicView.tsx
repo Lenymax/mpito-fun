@@ -19,9 +19,7 @@ export function LunaBasicView({
   const prompt = roundData.prompt as string | undefined;
 
   const nextQuestion = () => {
-    onAction("NEXT_TURN", {
-      roundData: { prompt: pickRandom(LUNA_BASIC_PROMPTS) },
-    });
+    onAction("NEXT_TURN");
   };
 
   return (
